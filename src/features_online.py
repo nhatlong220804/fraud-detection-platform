@@ -11,6 +11,8 @@ import bisect
 from collections import defaultdict, deque
 from collections.abc import Iterable
 
+import pandas as pd
+
 
 def count_in_window(timestamps: Iterable[int], now: int, window: int) -> int:
     """Events with `now - window < t <= now`. The boundary is half open on purpose."""
@@ -48,3 +50,44 @@ class InMemoryVelocity:
 
     def counts(self, entity: str, now: int) -> dict[str, int]:
         return {f"velocity_{window}s": self.count(entity, now, window) for window in self.windows}
+
+
+def add_velocity_features(
+    frame: pd.DataFrame,
+    windows: tuple[int, ...] = (3600, 86_400),
+    entity_col: str = "card1",
+    time_col: str = "TransactionDT",
+) -> pd.DataFrame:
+    """Per-row count of *earlier* transactions by the same entity inside each window.
+
+    Offline training and online serving must produce the same columns; the
+    parity test compares this against the in-memory store.
+    """
+    import pandas as pd
+
+    ordered = frame.sort_values(time_col, kind="mergesort")
+    result = pd.DataFrame(index=frame.index)
+    history: dict[object, deque[int]] = defaultdict(deque)
+
+    for window in windows:
+        result[f"velocity_{window}s"] = 0
+
+    counters: dict[tuple[object, int], int] = {}
+
+    for index, row in ordered.iterrows():
+        entity = row[entity_col]
+        timestamp = int(row[time_col])
+        events = history[entity]
+
+        for window in windows:
+            horizon = timestamp - window
+            while events and events[0] <= horizon:
+                events.popleft()
+            counters[(index, window)] = len(events)
+
+        events.append(timestamp)
+
+    for (index, window), value in counters.items():
+        result.loc[index, f"velocity_{window}s"] = value
+
+    return result.astype("float32")

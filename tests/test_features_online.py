@@ -59,3 +59,29 @@ def test_store_prunes_events_that_can_no_longer_count():
     store.count("a", now=1000, window=60)
 
     assert len(store._events["a"]) == 0
+
+def test_offline_velocity_matches_bruteforce():
+    import pandas as pd
+
+    from src.features_online import add_velocity_features
+
+    frame = pd.DataFrame(
+        {
+            "TransactionDT": [0, 100, 200, 4000, 4100],
+            "card1": [1, 1, 1, 1, 2],
+        }
+    )
+
+    result = add_velocity_features(frame, windows=(1000,), entity_col="card1")
+    counts = result["velocity_1000s"].tolist()
+
+    expected = []
+    for _index, row in frame.iterrows():
+        prior = frame[
+            (frame["card1"] == row["card1"])
+            & (frame["TransactionDT"] < row["TransactionDT"])
+            & (frame["TransactionDT"] > row["TransactionDT"] - 1000)
+        ]
+        expected.append(len(prior))
+
+    assert counts == expected
