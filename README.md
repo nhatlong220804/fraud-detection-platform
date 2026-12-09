@@ -13,9 +13,10 @@ Imbalanced fraud detection scored in real time, where the decision (allow / revi
 
 This project is written **spec-first**. Start from
 [`docs/design/000-template.md`](docs/design/000-template.md) and
-[`docs/adr/000-template.md`](docs/adr/000-template.md); the first real design doc is due in
-week 1, and it gets a "Spec vs reality" section after measurement. Quality bar:
-`projects/SPEC_TRACK.md`.
+[`docs/adr/000-template.md`](docs/adr/000-template.md).
+Live design: [`docs/design/001-scoring-service.md`](docs/design/001-scoring-service.md).
+Leakage audit: [`docs/leakage_audit.md`](docs/leakage_audit.md).
+Quality bar: `projects/SPEC_TRACK.md`.
 
 ## Quickstart
 
@@ -45,9 +46,17 @@ reports/        # measured results (metrics, ablations, load tests)
 
 ## Metrics
 
+Measured on a **time-based** test window (last 15%), baseline logistic model.
+Reproduce with `python scripts/run_baseline.py`. Full report:
+[`reports/metrics.md`](reports/metrics.md).
+
 | Metric | Result | Notes |
 |---|---|---|
-| _fill after measuring_ | - | - |
+| PR-AUC | 0.7082 | 95% bootstrap CI [0.5668, 0.8502] |
+| Recall @ 1% FPR | 0.8077 | 52 frauds in the test window |
+| Cost-optimal threshold (1:20) | 0.9998 | total cost 274; recall 0.75 at FPR 0.033% |
+| Random-split recall @ 1% FPR | 0.9367 | +12.9 pts optimism — not quoted alone |
+| Rows / frauds | 284,807 / 492 | ULB credit card, SHA-256 verified |
 
 ## Plan
 

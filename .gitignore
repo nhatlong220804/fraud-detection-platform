@@ -33,3 +33,6 @@ Thumbs.db
 # Local artifacts
 reports/local/
 *.log
+
+# agent scratch workspace
+.superpowers/
