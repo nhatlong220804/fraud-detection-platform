@@ -111,6 +111,27 @@ The raw XGBoost probabilities are already calibrated, so no calibrator ships. Is
 1.4 PR-AUC points by creating ties. Cost sensitivity: 5:1 → 0.1798, 10:1 → 0.0845,
 20:1 → 0.0424 (Platt scale). Decision: [ADR 003](docs/adr/003-calibration.md).
 
+## Serving (M4)
+
+`python -m uvicorn src.api.main:app --workers 4` → `POST /score`, `GET /health`.
+The artefact is built by `python scripts/train_artifact.py` and is not committed.
+
+Load test: 6,000 requests, 4 uvicorn workers, 4 client processes × 10 concurrency.
+
+| Metric | Result | Target |
+|---|---|---|
+| Throughput | **607 req/s** | ≥ 200 |
+| p50 | 48.1 ms | — |
+| p95 | **118.1 ms** | ≤ 100 |
+| 5xx rate | 0% | < 0.5% |
+
+Throughput clears the target; p95 does not. Sequential latency is ~3 ms, so the gap is
+queueing under concurrency, not model time. Worst case earlier (every request in review,
+99% SHAP calls) was 114 req/s at p95 845 ms.
+
+Drift: 394 numeric features, 9 above PSI 0.25 between the train and test windows
+(`id_13` 3.04, `V152` 1.38, `V160` 1.33). See [`reports/m4-drift.md`](reports/m4-drift.md).
+
 ## Plan
 
 See [`PLAN.md`](./PLAN.md) for the full depth checklist (core, rigor, production, research) and the milestone-by-milestone execution.

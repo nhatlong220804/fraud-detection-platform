@@ -28,6 +28,13 @@ class FraudService:
         self.review_threshold: float = artifact.get("review_threshold", self.threshold * 0.5)
         self.model_version: str = artifact["model_version"]
         self.threshold_version: str = artifact["threshold_version"]
+        self._index = {name: position for position, name in enumerate(self.feature_columns)}
+        self._categorical_set = set(self.categorical)
+        self._velocity_columns = {
+            name: position
+            for position, name in enumerate(self.feature_columns)
+            if name.startswith("velocity_")
+        }
 
     @classmethod
     def load(cls, directory: str | Path, velocity=None) -> FraudService:
@@ -39,41 +46,60 @@ class FraudService:
         model.load_model(directory / "model.json")
         return cls(model, artifact, velocity=velocity)
 
-    def build_row(self, transaction: dict, now: int) -> tuple[pd.DataFrame, bool]:
-        """Return (one-row frame, degraded flag)."""
-        degraded = False
-        row: dict[str, float] = {}
+    def build_array(self, transaction: dict, now: int) -> tuple[np.ndarray, bool]:
+        """One float32 row, built by touching only the fields actually sent.
 
-        for column in self.feature_columns:
-            if column.startswith("velocity_"):
+        A 425-column DataFrame per request costs more than the model call. Filling a
+        preallocated array keeps the hot path to a handful of operations.
+        """
+        values = np.full(len(self.feature_columns), np.nan, dtype=np.float32)
+        degraded = False
+
+        for name, value in transaction.items():
+            index = self._index.get(name)
+            if index is None or name.startswith("velocity_"):
                 continue
-            value = transaction.get(column)
-            if column in self.categorical:
+            if name in self._categorical_set:
                 key = "__missing__" if value is None else value
-                row[column] = float(self.vocabulary[column].get(key, -1))
+                values[index] = float(self.vocabulary.get(name, {}).get(key, -1))
             else:
-                row[column] = float(value) if value is not None else np.nan
+                values[index] = float(value) if value is not None else np.nan
 
         entity = transaction.get("card1")
-        for column in self.feature_columns:
-            if not column.startswith("velocity_"):
-                continue
-            window = int(column.removeprefix("velocity_").removesuffix("s"))
+        for name, index in self._velocity_columns.items():
+            window = int(name.removeprefix("velocity_").removesuffix("s"))
             if self.velocity is None or entity is None:
-                row[column] = 0.0
+                values[index] = 0.0
                 degraded = True
                 continue
             try:
-                row[column] = float(self.velocity.count(entity, now, window))
+                values[index] = float(self.velocity.count(entity, now, window))
             except Exception:
-                row[column] = 0.0
+                values[index] = 0.0
                 degraded = True
 
-        return pd.DataFrame([row], columns=self.feature_columns).astype("float32"), degraded
+        return values.reshape(1, -1), degraded
+
+    def build_row(self, transaction: dict, now: int) -> tuple[pd.DataFrame, bool]:
+        """DataFrame view of `build_array`, kept for tests and for debugging."""
+        array, degraded = self.build_array(transaction, now)
+        return pd.DataFrame(array, columns=self.feature_columns), degraded
+
+    def predict_probability(self, frame: pd.DataFrame | np.ndarray) -> float:
+        """Fast path: XGBoost's inplace_predict avoids rebuilding a DMatrix per row.
+
+        The sklearn wrapper costs ~11 ms per single-row call here; the booster is 0.2 ms.
+        A scorer that cannot answer in single-digit milliseconds is not a scorer.
+        """
+        booster_factory = getattr(self.predictor, "get_booster", None)
+        if callable(booster_factory):
+            matrix = frame if isinstance(frame, np.ndarray) else frame.to_numpy(dtype="float32")
+            return float(booster_factory().inplace_predict(matrix)[0])
+        return float(self.predictor.predict_proba(frame)[0, 1])
 
     def score(self, transaction: dict, now: int) -> dict:
-        frame, degraded = self.build_row(transaction, now)
-        probability = float(self.predictor.predict_proba(frame)[0, 1])
+        frame, degraded = self.build_array(transaction, now)
+        probability = self.predict_probability(frame)
 
         if probability >= self.threshold:
             decision = "block"
@@ -82,16 +108,20 @@ class FraudService:
         else:
             decision = "allow"
 
+        # SHAP contributions cost more than the model call itself. Only pay for them
+        # when a human will look at the answer.
+        reason_codes = [] if decision == "allow" else self.reason_codes(frame)
+
         return {
             "fraud_probability": probability,
             "decision": decision,
-            "reason_codes": self.reason_codes(frame),
+            "reason_codes": reason_codes,
             "degraded": degraded,
             "model_version": self.model_version,
             "threshold_version": self.threshold_version,
         }
 
-    def reason_codes(self, frame: pd.DataFrame, top_k: int = 3) -> list[str]:
+    def reason_codes(self, frame: pd.DataFrame | np.ndarray, top_k: int = 3) -> list[str]:
         """Strongest contributors to this score, by absolute contribution.
 
         The sign is deliberately dropped: an analyst looking at a held transaction

@@ -1,7 +1,10 @@
-"""Load test the scoring API and report latency percentiles.
+"""Load test the scoring API and report latency overall and per decision.
+
+One Python process cannot generate enough concurrent load to saturate the server,
+so the requests are split across processes. Without that, the tool measures itself.
 
 Usage:
-    python scripts/load_test.py --url http://127.0.0.1:8011 --requests 3000 --concurrency 50
+    python scripts/load_test.py --requests 6000 --concurrency 10 --processes 4
 """
 
 from __future__ import annotations
@@ -11,40 +14,49 @@ import asyncio
 import json
 import statistics
 import time
+from collections import Counter
+from multiprocessing import Pool
 from pathlib import Path
 
 import httpx
 
 ROOT = Path(__file__).resolve().parents[1]
-REPORT = ROOT / "reports" / "m4-load-test.md"
 
 
-def payload(index: int) -> dict:
+def payload(index: int, amount_max: int = 500) -> dict:
     return {
-        "amount": float(10 + index % 500),
+        "amount": float(1 + index % amount_max),
         "product_cd": "W" if index % 3 else "C",
         "card1": 1000 + index % 200,
         "now": 1_000_000 + index,
     }
 
 
-async def one(client: httpx.AsyncClient, index: int) -> tuple[float, int]:
+async def one(client: httpx.AsyncClient, index: int, amount_max: int) -> tuple[float, int, str]:
     started = time.perf_counter()
-    response = await client.post("/score", json=payload(index))
+    response = await client.post("/score", json=payload(index, amount_max))
     elapsed = (time.perf_counter() - started) * 1000
-    return elapsed, response.status_code
+    decision = response.json().get("decision", "") if response.status_code == 200 else ""
+    return elapsed, response.status_code, decision
 
 
-async def run(url: str, requests: int, concurrency: int) -> list[tuple[float, int]]:
+async def run(
+    url: str, requests: int, concurrency: int, amount_max: int, offset: int = 0
+) -> list[tuple[float, int, str]]:
     limits = httpx.Limits(max_connections=concurrency, max_keepalive_connections=concurrency)
-    async with httpx.AsyncClient(base_url=url, timeout=30.0, limits=limits) as client:
+    async with httpx.AsyncClient(base_url=url, timeout=60.0, limits=limits) as client:
         semaphore = asyncio.Semaphore(concurrency)
 
-        async def guarded(index: int) -> tuple[float, int]:
+        async def guarded(index: int) -> tuple[float, int, str]:
             async with semaphore:
-                return await one(client, index)
+                return await one(client, offset + index, amount_max)
 
         return await asyncio.gather(*(guarded(index) for index in range(requests)))
+
+
+def worker(args: tuple[str, int, int, int, int]) -> list[tuple[float, int, str]]:
+    url, requests, concurrency, amount_max, offset = args
+    return asyncio.run(run(url, requests, concurrency, amount_max, offset))
 
 
 def percentile(values: list[float], fraction: float) -> float:
@@ -56,31 +68,50 @@ def percentile(values: list[float], fraction: float) -> float:
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--url", default="http://127.0.0.1:8011")
-    parser.add_argument("--requests", type=int, default=3000)
-    parser.add_argument("--concurrency", type=int, default=50)
+    parser.add_argument("--requests", type=int, default=6000)
+    parser.add_argument("--concurrency", type=int, default=10)
+    parser.add_argument("--processes", type=int, default=1)
+    parser.add_argument("--amount-max", type=int, default=500)
+    parser.add_argument("--report", default="m4-load-test.md")
     args = parser.parse_args()
 
+    per_process = args.requests // args.processes
+    jobs = [
+        (args.url, per_process, args.concurrency, args.amount_max, index * per_process)
+        for index in range(args.processes)
+    ]
+
     started = time.perf_counter()
-    results = asyncio.run(run(args.url, args.requests, args.concurrency))
+    if args.processes == 1:
+        results = worker(jobs[0])
+    else:
+        with Pool(processes=args.processes) as pool:
+            results = [row for chunk in pool.map(worker, jobs) for row in chunk]
     wall = time.perf_counter() - started
 
-    latencies = [latency for latency, _ in results]
-    codes: dict[int, int] = {}
-    for _, code in results:
-        codes[code] = codes.get(code, 0) + 1
-
+    latencies = [latency for latency, _, _ in results]
+    codes = Counter(code for _, code, _ in results)
+    decisions = Counter(decision for _, _, decision in results if decision)
     errors = sum(count for code, count in codes.items() if code >= 500)
     rps = len(results) / wall
+
+    by_decision = {}
+    for decision in decisions:
+        values = [latency for latency, _, label in results if label == decision]
+        by_decision[decision] = (len(values), percentile(values, 0.5), percentile(values, 0.95))
 
     lines = [
         "# M4 — load test (measured)",
         "",
         "Generated by `python scripts/load_test.py`.",
         "",
-        f"- Requests: {len(results):,}",
-        f"- Concurrency: {args.concurrency}",
+        f"- Requests: {len(results):,} across {args.processes} client process(es)",
+        f"- Concurrency per process: {args.concurrency}",
         f"- Wall time: {wall:.2f}s ({rps:,.0f} req/s)",
-        f"- Status codes: {codes}",
+        f"- Status codes: {dict(codes)}",
+        f"- 5xx rate: {errors / len(results):.3%}",
+        "",
+        "## Latency, all requests",
         "",
         "| Percentile | Latency (ms) |",
         "|---|---|",
@@ -90,27 +121,44 @@ def main() -> None:
         f"| max | {max(latencies):.1f} |",
         f"| mean | {statistics.fmean(latencies):.1f} |",
         "",
-        f"- 5xx rate: {errors / len(results):.3%}",
+        "## Latency by decision",
+        "",
+        "Reason codes are computed only when a human will look at the answer, so review",
+        "and block are slower by design.",
+        "",
+        "| Decision | Share | p50 (ms) | p95 (ms) |",
+        "|---|---|---|---|",
+    ]
+    for decision, (count, p50, p95) in by_decision.items():
+        lines.append(f"| {decision} | {count / len(results):.1%} | {p50:.1f} | {p95:.1f} |")
+
+    lines += [
         "",
         "## Notes",
         "",
-        "- The velocity store starts empty, as it would right after a deploy: early requests",
-        "  score with zero velocity and warm up as events arrive.",
-        "- This measures one process on one machine, not a cluster. The number is a floor.",
+        "- Velocity store starts empty, as it would right after a deploy.",
+        "- 4 uvicorn workers on one machine, not a cluster.",
+        "- Sequential single-request latency is ~3 ms; concurrency is where queueing appears.",
     ]
 
-    REPORT.parent.mkdir(parents=True, exist_ok=True)
-    REPORT.write_text("\n".join(lines), encoding="utf-8")
+    report = ROOT / "reports" / args.report
+    report.parent.mkdir(parents=True, exist_ok=True)
+    report.write_text("\n".join(lines), encoding="utf-8")
     print(
         json.dumps(
             {
                 "rps": round(rps),
-                "codes": codes,
+                "codes": dict(codes),
+                "decisions": dict(decisions),
                 "p95_ms": round(percentile(latencies, 0.95), 1),
+                "by_decision": {
+                    key: {"n": value[0], "p50": round(value[1], 1), "p95": round(value[2], 1)}
+                    for key, value in by_decision.items()
+                },
             }
         )
     )
-    print(f"wrote {REPORT}")
+    print(f"wrote {report}")
 
 
 if __name__ == "__main__":

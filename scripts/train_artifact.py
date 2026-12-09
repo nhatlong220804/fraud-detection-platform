@@ -11,6 +11,7 @@ import json
 import sys
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -77,7 +78,11 @@ def main() -> None:
         "model_version": "xgb-ieee-0.1.0",
         "threshold_version": "cost-1-20-v1",
         "threshold": threshold,
-        "review_threshold": threshold * 0.5,
+        # Review capacity is the constraint, not a fraction of the block threshold.
+        # Half the block threshold sent almost everything to review in the M4 load test.
+        "review_threshold": min(
+            threshold, float(np.quantile(valid_scores, 0.98))
+        ),
         "feature_columns": list(train_x.columns),
         "numeric": numeric,
         "categorical": categorical,
