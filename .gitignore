@@ -9,15 +9,15 @@ venv/
 .coverage
 htmlcov/
 
-# Data / models (never commit)
+# Data and bulky artefacts. The serving artefact (model.json + artifact.json) IS
+# tracked on purpose, so a fresh clone can run the API without retraining.
 data/raw/
 data/processed/
-models/
+models/*.pkl
+models/*.joblib
+models/*.onnx
+models/*.pt
 mlruns/
-*.pkl
-*.joblib
-*.onnx
-*.pt
 
 # Env / secrets
 .env
@@ -34,5 +34,5 @@ Thumbs.db
 reports/local/
 *.log
 
-# agent scratch workspace
+# Agent scratch
 .superpowers/

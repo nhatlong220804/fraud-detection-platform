@@ -15,12 +15,26 @@ dependencies = [
   "fastapi>=0.111",
   "uvicorn[standard]>=0.30",
   "pydantic>=2.7",
+]
+
+[project.optional-dependencies]
+# Serving image: no mlflow, no shap, no redis client.
+serve = [
+  "pandas>=2.2",
+  "numpy>=1.26",
+  "scikit-learn>=1.5",
+  "xgboost>=2.1",
+  "fastapi>=0.111",
+  "uvicorn[standard]>=0.30",
+  "pydantic>=2.7"
+]
+
+# Experiment tracking and explanations live here, not in the image.
+train = [
   "mlflow>=2.15",
   "shap>=0.45",
   "redis>=5.0"
 ]
-
-[project.optional-dependencies]
 dev = [
   "pytest>=8.2",
   "pytest-cov>=5.0",
