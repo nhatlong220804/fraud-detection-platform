@@ -1,5 +1,7 @@
 # Fraud Detection & Risk Scoring Platform
 
+[![ci](https://github.com/nhatlong220804/fraud-detection-platform/actions/workflows/ci.yml/badge.svg)](https://github.com/nhatlong220804/fraud-detection-platform/actions/workflows/ci.yml)
+
 Real-time transaction scoring with calibrated probabilities, cost-based thresholds and reason codes.
 
 > Status: **skeleton** - implementation follows [`PLAN.md`](./PLAN.md).
