@@ -136,3 +136,12 @@ def test_reason_codes_come_from_the_booster_not_from_the_method():
     )
 
     assert codes == ["velocity_3600s", "C1", "TransactionAmt"]
+
+def test_force_degraded_marks_the_response():
+    service = make_service(0.1)
+
+    result = service.score(
+        {"TransactionAmt": 10.0, "ProductCD": "W"}, now=100, force_degraded=True
+    )
+
+    assert result["degraded"] is True

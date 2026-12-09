@@ -97,8 +97,9 @@ class FraudService:
             return float(booster_factory().inplace_predict(matrix)[0])
         return float(self.predictor.predict_proba(frame)[0, 1])
 
-    def score(self, transaction: dict, now: int) -> dict:
+    def score(self, transaction: dict, now: int, force_degraded: bool = False) -> dict:
         frame, degraded = self.build_array(transaction, now)
+        degraded = degraded or force_degraded
         probability = self.predict_probability(frame)
 
         if probability >= self.threshold:
