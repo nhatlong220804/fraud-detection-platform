@@ -9,8 +9,8 @@ from pathlib import Path
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel, Field
 
-from src.features_online import InMemoryVelocity
 from src.serving import FraudService
+from src.velocity import make_velocity
 
 MODELS = Path(__file__).resolve().parents[2] / "models"
 
@@ -19,7 +19,9 @@ state: dict[str, object] = {}
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    velocity = InMemoryVelocity()
+    velocity, store_kind = make_velocity()
+    state["velocity_kind"] = store_kind
+    state["velocity_degraded"] = store_kind == "memory-fallback"
     try:
         state["service"] = FraudService.load(MODELS, velocity=velocity)
         state["velocity"] = velocity
@@ -55,6 +57,7 @@ def health() -> dict:
     return {
         "status": "ok" if state.get("loaded") else "degraded",
         "model_loaded": bool(state.get("loaded")),
+        "velocity_store": state.get("velocity_kind", "unknown"),
         "error": state.get("error"),
     }
 
@@ -73,7 +76,9 @@ def score(request: ScoreRequest) -> ScoreResponse:
     }
     now = request.now if request.now is not None else int(time.time())
 
-    result = service.score(transaction, now)
+    result = service.score(
+        transaction, now, force_degraded=bool(state.get("velocity_degraded"))
+    )
     if service.velocity is not None and request.card1 is not None:
         service.velocity.add(request.card1, now)
 
