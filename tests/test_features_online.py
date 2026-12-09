@@ -85,3 +85,36 @@ def test_offline_velocity_matches_bruteforce():
         expected.append(len(prior))
 
     assert counts == expected
+
+def test_redis_store_matches_the_in_memory_store():
+    import fakeredis
+
+    from src.features_online import RedisVelocity
+
+    client = fakeredis.FakeStrictRedis()
+    redis_store = RedisVelocity(client, windows=(60, 3600))
+    memory_store = InMemoryVelocity(windows=(60, 3600))
+
+    events = make_events()
+    for card, timestamp in events:
+        redis_store.add(card, timestamp)
+        memory_store.add(card, timestamp)
+
+    for card, _ in events[:20]:
+        for now in (100, 250, 499):
+            for window in (60, 3600):
+                assert redis_store.count(card, now, window) == memory_store.count(
+                    card, now, window
+                )
+
+
+def test_redis_store_counts_two_events_in_the_same_second():
+    import fakeredis
+
+    from src.features_online import RedisVelocity
+
+    store = RedisVelocity(fakeredis.FakeStrictRedis(), windows=(60,))
+    store.add("a", 100)
+    store.add("a", 100)
+
+    assert store.count("a", 100, 60) == 2

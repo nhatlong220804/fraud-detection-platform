@@ -22,6 +22,37 @@ def count_in_window(timestamps: Iterable[int], now: int, window: int) -> int:
     return max(end - start, 0)
 
 
+class RedisVelocity:
+    """Same contract as InMemoryVelocity, shared across processes.
+
+    Members are unique per event so two transactions in the same second both count.
+    """
+
+    def __init__(
+        self,
+        client,
+        prefix: str = "velocity",
+        windows: tuple[int, ...] = (60, 3600, 86_400),
+    ) -> None:
+        self.client = client
+        self.prefix = prefix
+        self.windows = windows
+        self._members: dict[str, int] = {}
+
+    def _key(self, entity: str) -> str:
+        return f"{self.prefix}:{entity}"
+
+    def add(self, entity: str, timestamp: int) -> None:
+        self._members[entity] = self._members.get(entity, 0) + 1
+        member = f"{timestamp}:{entity}:{self._members[entity]}"
+        self.client.zadd(self._key(entity), {member: timestamp})
+
+    def count(self, entity: str, now: int, window: int) -> int:
+        key = self._key(entity)
+        self.client.zremrangebyscore(key, "-inf", now - max(self.windows))
+        return int(self.client.zcount(key, now - window + 1, now))
+
+
 class InMemoryVelocity:
     """Reference implementation. The Redis version must match its numbers."""
 
