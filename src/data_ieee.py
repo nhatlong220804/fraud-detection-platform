@@ -30,21 +30,24 @@ _IDENTITY = tuple(f"id_{i:02d}" for i in range(1, 39))
 FEATURE_ALLOWLIST: tuple[str, ...] = (
     "TransactionAmt",
     "ProductCD",
-    "addr1",
-    "addr2",
     "dist1",
     "dist2",
     "P_emaildomain",
     "R_emaildomain",
     "DeviceType",
     "DeviceInfo",
-    *_CARD,
     *_COUNT,
     *_TIMEDELTA,
     *_MATCH,
     *_VESTA,
     *_IDENTITY,
 )
+
+# Raw entity ids are deliberately excluded as model features: measured in
+# reports/entity_leak.md, they add +3.6 PR-AUC under a random split and nothing
+# under a time split, which is memorisation rather than fraud signal. They stay
+# usable for splitting and for group-level aggregates built out-of-fold.
+ENTITY_COLUMNS: tuple[str, ...] = (*_CARD, "addr1", "addr2")
 
 # Never features: the label, the row key, and raw time (it indexes the dataset).
 EXCLUDED_COLUMNS: tuple[str, ...] = ("isFraud", "TransactionID", "TransactionDT")

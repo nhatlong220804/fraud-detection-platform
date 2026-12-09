@@ -98,3 +98,11 @@ def test_feature_allowlist_excludes_the_label_and_raw_time():
     assert "isFraud" not in FEATURE_ALLOWLIST
     assert "TransactionDT" not in FEATURE_ALLOWLIST
     assert "TransactionAmt" in FEATURE_ALLOWLIST
+
+
+def test_feature_allowlist_excludes_raw_entity_ids():
+    # The experiment in reports/entity_leak.md shows raw card ids inflate a random
+    # split by 3.6 PR-AUC points. If they are not in the allowlist, the model built
+    # from it cannot use them by accident.
+    for entity in ("card1", "card2", "addr1", "addr2"):
+        assert entity not in FEATURE_ALLOWLIST
