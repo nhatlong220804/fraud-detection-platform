@@ -52,8 +52,9 @@ Reproduce with `python scripts/run_baseline.py`. Full report:
 
 | Metric | Result | Notes |
 |---|---|---|
-| PR-AUC | 0.7082 | 95% bootstrap CI [0.5676, 0.8452] |
+| PR-AUC | 0.7082 | 95% bootstrap CI [0.5668, 0.8502] |
 | Recall @ 1% FPR | 0.8077 | 52 frauds in the test window |
+| Cost-optimal threshold (1:20) | 0.9998 | total cost 274; recall 0.75 at FPR 0.033% |
 | Random-split recall @ 1% FPR | 0.9367 | +12.9 pts optimism — not quoted alone |
 | Rows / frauds | 284,807 / 492 | ULB credit card, SHA-256 verified |
 

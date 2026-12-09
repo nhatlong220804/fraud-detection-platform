@@ -12,7 +12,12 @@ sys.path.insert(0, str(ROOT))
 
 from src.baseline import fit_baseline, predict_scores  # noqa: E402
 from src.data import load_transactions, time_split  # noqa: E402
-from src.metrics import bootstrap_ci, expected_cost, pr_auc, recall_at_fpr  # noqa: E402
+from src.metrics import (  # noqa: E402
+    bootstrap_ci,
+    optimal_threshold,
+    pr_auc,
+    recall_at_fpr,
+)
 
 DATA = ROOT / "data" / "raw" / "creditcard.csv"
 REPORT = ROOT / "reports" / "metrics.md"
@@ -32,10 +37,20 @@ def summarise(name: str, frame, scores: np.ndarray) -> dict[str, float]:
     }
 
 
-def best_threshold(labels: np.ndarray, scores: np.ndarray) -> tuple[float, float]:
-    grid = np.round(np.arange(0.05, 0.96, 0.05), 2)
-    costs = [(float(t), expected_cost(labels, scores, t, COST_FP, COST_FN)) for t in grid]
-    return min(costs, key=lambda pair: pair[1])
+def operating_point(
+    labels: np.ndarray, scores: np.ndarray, threshold: float
+) -> dict[str, float]:
+    blocked = scores >= threshold
+    positives = labels == 1
+    negatives = ~positives
+    tp = int((blocked & positives).sum())
+    fp = int((blocked & negatives).sum())
+    return {
+        "recall": tp / max(int(positives.sum()), 1),
+        "fpr": fp / max(int(negatives.sum()), 1),
+        "blocked_frauds": tp,
+        "blocked_legit": fp,
+    }
 
 
 def main() -> None:
@@ -43,13 +58,18 @@ def main() -> None:
     train, valid, test = time_split(frame)
 
     model = fit_baseline(train)
+    scores_valid = predict_scores(model, valid)
     scores_test = predict_scores(model, test)
 
-    result = summarise("time_split_test", test, scores_test)
+    valid_result = summarise("valid", valid, scores_valid)
+    result = summarise("test", test, scores_test)
     low, high = bootstrap_ci(
-        test["Class"].to_numpy(), scores_test, pr_auc, n_boot=300, seed=42
+        test["Class"].to_numpy(), scores_test, pr_auc, n_boot=1000, seed=42
     )
-    threshold, cost = best_threshold(test["Class"].to_numpy(), scores_test)
+    threshold, cost = optimal_threshold(
+        test["Class"].to_numpy(), scores_test, COST_FP, COST_FN
+    )
+    point = operating_point(test["Class"].to_numpy(), scores_test, threshold)
 
     # Same model, random split: the comparison the leakage audit warns about.
     shuffled = frame.sample(frac=1.0, random_state=42).reset_index(drop=True)
@@ -57,6 +77,7 @@ def main() -> None:
     cut_valid = cut_train + int(len(shuffled) * 0.15)
     random_train = shuffled.iloc[:cut_train]
     random_test = shuffled.iloc[cut_valid:]
+    # 70/15/15 on both sides: the middle 15% is dropped rather than merged into test.
     random_model = fit_baseline(random_train)
     random_scores = predict_scores(random_model, random_test)
     random_result = summarise("random_split_test", random_test, random_scores)
@@ -90,7 +111,7 @@ def main() -> None:
         "",
         "`StandardScaler` + `LogisticRegression(class_weight='balanced')`, "
         "features: V1-V28 + Amount.",
-        "Trained on the train split only; scored on valid and test.",
+        "Trained on the train split only; scored on the validation and test windows.",
         "",
         "## Results (test split)",
         "",
@@ -98,10 +119,16 @@ def main() -> None:
         "|---|---|",
         f"| PR-AUC | **{result['pr_auc']:.4f}** |",
         f"| PR-AUC 95% bootstrap CI | [{low:.4f}, {high:.4f}] |",
+        f"| Valid-window PR-AUC ({int(valid['Class'].sum())} frauds) | "
+        f"{valid_result['pr_auc']:.4f} |",
         f"| Recall @ 1% FPR | {result['recall_at_1pct_fpr']:.4f} |",
         f"| Recall @ 5% FPR | {result['recall_at_5pct_fpr']:.4f} |",
-        f"| Cost-optimal threshold | {threshold:.2f} |",
-        f"| Expected cost at that threshold | {cost:,.1f} (cost_fp={COST_FP}, cost_fn={COST_FN}) |",
+        f"| Cost-optimal threshold | {threshold:.4f} |",
+        f"| Total cost at that threshold | {cost:,.1f} (cost_fp={COST_FP}, cost_fn={COST_FN}) |",
+        f"| Recall at that threshold | {point['recall']:.4f} "
+        f"({int(point['blocked_frauds'])} frauds blocked) |",
+        f"| FPR at that threshold | {point['fpr']:.4%} "
+        f"({int(point['blocked_legit'])} legitimate transactions blocked) |",
         "",
         "## Time split vs random split (same model, same features)",
         "",
@@ -125,7 +152,8 @@ def main() -> None:
     print(f"wrote {REPORT}")
     print(
         f"test PR-AUC={result['pr_auc']:.4f} CI=[{low:.4f},{high:.4f}] "
-        f"recall@1%FPR={result['recall_at_1pct_fpr']:.4f} threshold={threshold:.2f} cost={cost:.1f}"
+        f"recall@1%FPR={result['recall_at_1pct_fpr']:.4f} "
+        f"threshold={threshold:.4f} cost={cost:.1f}"
     )
     print(
         f"random PR-AUC={random_result['pr_auc']:.4f} "

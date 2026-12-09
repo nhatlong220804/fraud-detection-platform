@@ -6,7 +6,7 @@
 | Date | 2026-12-09 |
 | Status | draft (week 1) |
 | Project | P1 — Fraud Detection & Risk Scoring |
-| Related ADRs | 001-time-split (to write), 002-imbalance, 003-calibration-threshold |
+| Related ADRs | [001-time-split](../adr/001-time-split.md) (written), 002-imbalance, 003-calibration-threshold |
 | Measured results | `reports/metrics.md`, `reports/leakage_audit.md` |
 
 ---
@@ -51,12 +51,12 @@ discipline; weeks 2–5 fill in the model behind this contract.
 
 ## 4. Options considered
 
-| Option | How it works | Why rejected / chosen |
-|---|---|---|
-| A. Batch scoring only | nightly job scores the day's transactions | Cannot block a transaction in flight; useless for the actual decision. Rejected as the primary path, kept as `/score/batch` for backfill. |
-| B. Synchronous API, model only | one HTTP call, model returns probability, threshold applied | Simple, testable, fast enough. **Chosen**, with an explicit decision layer rather than a bare threshold. |
-| C. Rules first, model as tie-breaker | hand-written rules on amount/velocity, model only for the middle band | Rules are auditable and easy to explain, but they cap recall and duplicate the model's job. Rejected as primary; a **review band** keeps the useful part of the idea. |
-| D. Streaming consumer (Kafka) | consume transaction events, score, publish decisions | Correct for a real bank, but adds infrastructure that hides the modelling work in 5 weeks. Deferred to week 4 as a load/robustness exercise, not the main path. |
+| Option | How it works | Why rejected / chosen | Evidence |
+|---|---|---|---|
+| A. Batch scoring only | nightly job scores the day's transactions | Cannot block a transaction in flight. Rejected as the primary path, kept as `/score/batch` for backfill. | Decision latency is per-transaction, not nightly |
+| B. Synchronous API, model only | one HTTP call, returns probability, threshold applied | Simple, testable, fast enough. **Chosen**, with an explicit decision layer rather than a bare threshold. | Baseline scores 42,722 test rows in one pass; latency budget 100 ms is ~1000× a single-row predict |
+| C. Rules first, model as tie-breaker | hand-written rules on amount/velocity, model for the middle band | Rules cap recall and duplicate the model's job. Rejected as primary; a **review band** keeps the useful part. | Baseline recall@1%FPR 0.8077 would be unreachable with fixed rules |
+| D. Streaming consumer (Kafka) | consume events, score, publish decisions | Correct for a bank, but adds infrastructure that hides the modelling work in 5 weeks. Deferred to week 4. | No throughput requirement in this project beyond 200 RPS, which one process meets |
 
 **Chosen: B + review band.** Request → validate → features → model → decision → reason codes →
 response, with a batch endpoint for backfill and a streaming simulator only for load tests.
@@ -101,33 +101,38 @@ POST /score ──► validation (Pydantic) ──► feature assembly (offline 
 POST /score
 Request  (application/json):
 {
-  "request_id": "uuid",            # optional; server generates if absent
+  "request_id": "8c1f...",          # optional; server generates if absent
   "transaction": {
-    "amount": 129.99,              # required, > 0, <= 100000
-    "currency": "USD",             # required, ISO-4217, 3 chars
-    "hour_of_day": 14,             # required, 0-23
-    "features": {"V1": -1.35, ...} # required; exactly V1..V28
+    "amount": 129.99,               # required, 0 < amount <= 100000
+    "currency": "USD",              # required, ISO-4217; only USD accepted in v1
+    "hour_of_day": 14,              # required, 0-23, merchant-local time
+    "features": {"V1": -1.35, ...}  # required; exactly V1..V28, all finite
   }
 }
 Response 200:
 {
-  "request_id": "uuid",
-  "fraud_probability": 0.0312,     # calibrated, [0,1]
-  "decision": "review",            # allow | review | block
+  "request_id": "8c1f...",
+  "fraud_probability": 0.0312,      # calibrated on the validation window
+  "decision": "review",             # allow | review | block | allow_unscored
   "reason_codes": ["amount_deviation", "velocity_1h"],
+  "degraded": false,                # true when a feature source was skipped
   "model_version": "baseline-0.1.0",
   "threshold_version": "cost-1-20-v1"
 }
-Errors:
-  400 malformed JSON          -> {"error": "bad_request", "detail": "..."}
-  422 schema violation        -> {"error": "validation_error", "fields": [...]}
-  429 rate limit              -> {"error": "rate_limited", "retry_after_s": 1}
-  503 model unavailable       -> {"error": "model_unavailable", "fallback": "rules_only"}
-  504 feature lookup timeout  -> {"error": "feature_timeout", "fallback": "model_only"}
+Errors (all echo request_id):
+  400 malformed JSON          -> {"request_id":..., "error": "bad_request", "detail": "..."}
+  422 schema violation        -> {"request_id":..., "error": "validation_error", "fields": [...]}
+  429 rate limit              -> {"request_id":..., "error": "rate_limited", "retry_after_s": 1}
+  503 model not loaded        -> {"request_id":..., "error": "model_unavailable"}
+  504 model timeout           -> {"request_id":..., "error": "model_timeout", "decision": "allow_unscored"}
+
+Redis failure is NOT an error: the request succeeds with degraded=true (see 5.4).
 
 POST /score/batch
-Request: {"transactions": [ ... up to 1000 ... ]}
-Response 200: {"results": [{...same shape as /score...}], "model_version": "..."}
+Request:  {"transactions": [ ... up to 1000 ... ]}
+Response: {"results": [ per-item result OR per-item error ], "model_version": "..."}
+  - envelope malformed -> 422
+  - a bad item -> 200 with {"index": i, "error": "validation_error", ...} for that item only
 
 GET /health
 Response 200: {"status": "ok", "model_loaded": true, "redis": "ok|degraded"}
@@ -135,13 +140,13 @@ Response 200: {"status": "ok", "model_loaded": true, "redis": "ok|degraded"}
 
 ### 5.3 Data contract
 
-| Field | Type | Required | Rule |
-|---|---|---|---|
-| `amount` | float | yes | `0 < amount <= 100000` |
-| `currency` | string | yes | 3 letters, uppercase |
-| `hour_of_day` | int | yes | 0–23 (replaces raw `Time`, which is dataset position) |
-| `features.V1..V28` | float | yes | finite; missing → 422 |
-| `Class` | — | never accepted | label must not reach the scoring path |
+| Field | Type | Required | Rule | Consumed by the model? |
+|---|---|---|---|---|
+| `amount` | float | yes | `0 < amount <= 100000` (training max 19,656.53; the cap is a rejection bound, not a feature transform) | yes |
+| `currency` | string | yes | ISO-4217; **only `USD` accepted in v1** (`422` otherwise, because the model was trained on one currency) | no — validated and then ignored by design |
+| `hour_of_day` | int | yes | 0-23 in merchant-local time; `hour_of_day = (Time // 3600) % 24` from the transaction clock, never from `Time` raw | not yet (week 2 candidate) |
+| `features.V1..V28` | float | yes | finite; missing -> 422 | yes |
+| `Class` | - | never accepted | label must not reach the scoring path | no |
 
 Output `fraud_probability` is calibrated on the validation window; uncalibrated scores are
 never returned.
@@ -150,13 +155,18 @@ never returned.
 
 | Failure | Detected by | System behaviour | User sees | Alert |
 |---|---|---|---|---|
-| Redis down / slow | 20 ms lookup timeout | skip online features, score with offline features, mark `degraded=true` | 200 with `degraded` flag | p95 of lookup + error counter |
-| Model artefact missing / corrupt | startup load check | refuse to start; container fails health check | no traffic routed (503) | deploy fails, not runtime |
+| Redis down / slow | 20 ms lookup timeout | **not an error**: score with offline features only and set `degraded=true` | 200, `degraded: true` | lookup p95 + degraded-rate |
+| Model artefact missing / corrupt | startup load check | refuse to start; container fails health check | no traffic routed | deploy fails, not runtime |
 | Feature vector wrong length | Pydantic validation | reject | 422 with field list | validation error rate |
 | Extreme amount (1e12) | schema bound | reject | 422 | same as above |
-| Traffic spike | token bucket | shed load | 429 + retry hint | RPS vs capacity |
-| Model timeout (>250 ms) | per-request timer | return 504, log score anyway for replay | 504 | p99 latency |
+| Traffic spike | token bucket (one bucket per client IP in v1) | shed load | 429 + retry hint | RPS vs capacity |
+| Model inference > 300 ms | per-request timer (above the p99 target, so the 504 is outside the latency budget) | return `decision: allow_unscored`, emit a replay record | 504 with `allow_unscored` | p99 latency + unscored count |
 | Bad threshold config | startup validation | refuse to start | 503 | config check at boot |
+
+**Unscored policy (explicit):** if the model cannot answer, the transaction is **allowed**
+and flagged `allow_unscored`; the decision, not an error, is returned. Rationale: blocking
+every transaction during a model outage is a guaranteed false-decline storm. Week 4 revisits
+this with a amount-tiered rule (large amounts blocked rather than allowed).
 
 ---
 
@@ -178,9 +188,14 @@ t*      = argmin_t cost(t)
 sensitivity: report t* for cost_fn/cost_fp ∈ {5, 10, 20, 50, 100}
 ```
 
-Initial scenario: `cost_fp = 1`, `cost_fn = 20`. Week 1 measured cost-optimal `t ≈ 0.95`
-on the test window — high because the baseline is poorly calibrated. Calibration in week 3
-is expected to move it; if it does not, that is a finding, not a failure.
+Initial scenario: `cost_fp = 1`, `cost_fn = 20`. On the week-1 test window the cost minimum
+sits at **t = 0.9998**, total cost **274** (39 of 52 frauds blocked, 14 legitimate
+transactions blocked, FPR 0.0328%), with recall **0.75** at that point. The threshold is
+extremely high because the baseline's probabilities are badly scaled — this is a calibration
+symptom, not a modelling win. Week 3 must calibrate before the threshold means anything.
+
+An earlier version of this section quoted 0.95, which was the **edge of a fixed 0.05-step
+grid**, not the true minimum. Fixed in review; see §11.
 
 ---
 
@@ -198,12 +213,16 @@ is expected to move it; if it does not, that is a finding, not a failure.
 
 | Metric | Definition | Measured on | Threshold | Where recorded |
 |---|---|---|---|---|
-| PR-AUC | average precision | time-split test window | ≥ 0.70 (baseline 0.7082) | `reports/metrics.md` |
-| Recall @ 1% FPR | TPR at FPR ≤ 0.01 | time-split test window | ≥ 0.80 (baseline 0.8077) | `reports/metrics.md` |
-| p95 latency | request duration | 200 RPS load test | ≤ 100 ms | `reports/load_test.md` |
+| PR-AUC | average precision | time-split test window | a new model must beat the baseline's **CI lower bound 0.5668**, not the 0.7082 point estimate | `reports/metrics.md` |
+| Recall @ 1% FPR | TPR at FPR <= 0.01 | time-split test window | >= 0.80 at FPR <= 0.01 (baseline 0.8077, 52 frauds) | `reports/metrics.md` |
+| p95 latency | request duration | 200 RPS load test | <= 100 ms | `reports/load_test.md` |
 | Error rate | 5xx / total | load test | < 0.5% | `reports/load_test.md` |
-| Degraded-path correctness | 503/504 avoided when Redis fails | chaos test | no 5xx | `reports/chaos.md` |
+| Degraded-path correctness | no 5xx when Redis fails | chaos test | 200 with `degraded: true`; unscored rate reported | `reports/chaos.md` |
 | Cost / 1k requests | CPU + infra estimate | load test | reported, no target | `reports/load_test.md` |
+
+Note: a gate pinned to the baseline's point estimate is met by construction and detects
+nothing. The PR-AUC gate therefore compares **confidence intervals**, which is the only
+comparison 52 positives can support.
 
 ---
 
@@ -232,4 +251,6 @@ is expected to move it; if it does not, that is a finding, not a failure.
 
 | Spec said | Reality was | Change made | ADR |
 |---|---|---|---|
-| | | | |
+| The decision threshold is found by scanning a 0.05–0.95 grid; measured optimum was 0.95. | 0.95 was the grid's last point. Over all distinct scores the minimum is 0.9998 (cost 274, not 293). | `optimal_threshold` searches every distinct score and also considers "allow everything". Gate now compares CIs, not point estimates. | ADR 003 |
+| Reference to a time-split decision | Time split was assumed correct but not written down | Written as ADR 001 with the measured optimism (+12.9 pts recall@1%FPR) as evidence | ADR 001 |
+| A Redis outage returns 504 `feature_timeout` | The same section also promised a 200 with `degraded=true` | One behaviour chosen: 200 + `degraded=true`; the `degraded` field added to the response schema | — |

@@ -32,7 +32,7 @@ def count_cross_split_duplicates(*parts: pd.DataFrame) -> int:
         [part.assign(_split=index) for index, part in enumerate(parts)],
         ignore_index=True,
     )
-    row_columns = [column for column in tagged.columns if column != "_split"]
+    row_columns = [column for column in tagged.columns if column not in ("_split", "Class")]
     splits_per_row = tagged.groupby(row_columns, dropna=False)["_split"].nunique()
     return int((splits_per_row > 1).sum())
 

@@ -24,7 +24,10 @@ This file is the interpretation: what the numbers mean and what would break in a
 ### 2.1 Duplicates exist, but not across splits
 
 - **1,081 exact duplicate rows** out of 284,807 (0.38%).
-- **0 rows appear in more than one split.**
+- **0 feature rows appear in more than one split** (checked without `Class`, so a row
+  repeated with a conflicting label is still counted). The audit script now asserts this.
+- **3 rows share one second** (`t = 151328s`) across the valid/test boundary: 2 in valid,
+  1 in test. Different transactions, same timestamp — not row leakage.
 
 Reading: the duplicates are repeated transactions inside their own time window. They do not
 leak train information into test. They still matter for a different reason: a duplicated
@@ -53,8 +56,9 @@ from the time split.
 
 ### 2.3 Fraud rate is not stationary across the day
 
-Fraud rate by hour bucket ranges from **0.68% to 2.06%**, against a global 0.172% —
-a swing of roughly **4× to 12×**.
+Across all 48 hourly buckets the fraud rate runs from **0.000%** (2 buckets contain no fraud
+at all) to **2.055%**, with a median of **0.134%** — against a global 0.172%. The busiest
+hours by volume sit at 0.68%–1.33%.
 
 Reading: time-of-day carries real signal about fraud composition. That makes random splits
 worse than they look and makes `Time` a feature you must **not** feed raw: the model would
@@ -83,9 +87,11 @@ The absence of these fields is the biggest limitation of week 1:
 - **No merchant risk score, device, email domain, billing address** → the fields most likely to be computed *after* the fact are simply not here.
 - **No post-transaction fields** (balance after, refund, chargeback reason) → the usual target leakage is absent by construction, not by our design.
 
-Consequence: this audit proves the *pipeline* does not leak and demonstrates the metric
-behaviour, but it cannot certify that the same pipeline is leak-free on a real bank feed.
-Week 2 must add an entity check when a dataset with ids is available (IEEE-CIS or PaySim).
+Consequence: this audit shows the **row-level checks pass on this file** (no row appears in
+two splits, no future-only field is used), and it demonstrates the metric behaviour. It
+cannot certify the same pipeline is leak-free on a real bank feed, because the entity and
+post-transaction fields needed for that test are absent. Week 2 must add an entity check
+when a dataset with ids is available (IEEE-CIS or PaySim).
 
 ---
 

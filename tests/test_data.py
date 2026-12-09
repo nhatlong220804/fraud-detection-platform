@@ -86,3 +86,31 @@ def test_cross_split_duplicates_ignores_repeats_inside_one_split():
     doubled = pd.concat([train, train.iloc[[0]]], ignore_index=True)
 
     assert count_cross_split_duplicates(doubled, valid, test) == 0
+
+
+def test_split_can_straddle_a_tied_timestamp_without_leaking_rows():
+    # 79,429 timestamps in the real file carry 2-36 rows, so a boundary can fall
+    # inside a run of equal seconds. Ties may straddle; rows may not.
+    frame = pd.DataFrame(
+        {
+            "Time": [0] * 5 + [1] * 5 + [2] * 5,
+            **{c: [0.0] * 15 for c in FEATURES},
+            "Class": [0] * 14 + [1],
+        }
+    )[list(REQUIRED_COLUMNS)]
+
+    train, valid, test = time_split(frame, train_frac=0.4, valid_frac=0.3)
+
+    assert train["Time"].max() <= valid["Time"].min() <= valid["Time"].max()
+    assert len(train) == 6
+    assert set(train.index).isdisjoint(valid.index)
+
+
+def test_cross_split_duplicates_counts_a_row_whose_label_disagrees():
+    base = make_frame(100)
+    train, valid, test = time_split(base)
+    conflicting = valid.copy()
+    conflicting.iloc[0] = train.iloc[0].to_numpy()
+    conflicting.iloc[0, -1] = 1 - train.iloc[0, -1]
+
+    assert count_cross_split_duplicates(train, conflicting, test) == 1

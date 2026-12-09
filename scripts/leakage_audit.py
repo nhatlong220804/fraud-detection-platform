@@ -42,6 +42,10 @@ def main() -> None:
     )
     busiest_hours = per_hour.sort_values("rows", ascending=False).head(5)
     highest_rate_hours = per_hour.sort_values("fraud_rate", ascending=False).head(5)
+    rate_min = float(per_hour["fraud_rate"].min())
+    rate_median = float(per_hour["fraud_rate"].median())
+    rate_max = float(per_hour["fraud_rate"].max())
+    zero_fraud_buckets = int((per_hour["frauds"] == 0).sum())
 
     # Same model, two split strategies: the gap is the optimism the random split hides.
     time_model = fit_baseline(train)
@@ -78,26 +82,35 @@ def main() -> None:
         "",
         "## 2. Split boundaries (no time travel)",
         "",
-        "| Split | Rows | Frauds | Time min | Time max |"
-        " Rows sharing a timestamp with the next split |",
+        "| Split | Rows | Frauds | Time min | Time max | Shared seconds with the next split |",
         "|---|---|---|---|---|---|",
     ]
-    for name, part, nxt in (("train", train, valid), ("valid", valid, test), ("test", test, None)):
-        overlap = (
-            int(((part["Time"] >= nxt["Time"].min()) & (part["Time"] <= nxt["Time"].max())).sum())
-            if nxt is not None
-            else 0
-        )
+    for name, part in (("train", train), ("valid", valid), ("test", test)):
+        if name == "train":
+            shared = set(train["Time"]) & set(valid["Time"])
+            other = valid
+        elif name == "valid":
+            shared = set(valid["Time"]) & set(test["Time"])
+            other = test
+        else:
+            shared = set()
+            other = None
+        if shared:
+            rows_at_shared = int(part["Time"].isin(shared).sum() + other["Time"].isin(shared).sum())
+        else:
+            rows_at_shared = 0
         lines.append(
             f"| {name} | {len(part):,} | {int(part['Class'].sum()):,} | "
-            f"{part['Time'].min():.0f}s | {part['Time'].max():.0f}s | {overlap:,} |"
+            f"{part['Time'].min():.0f}s | {part['Time'].max():.0f}s | "
+            f"{len(shared):,} shared seconds / {rows_at_shared:,} rows at them |"
         )
 
     lines += [
         "",
-        "Boundary ties are expected: the split slices a time-sorted frame, so two different",
-        "transactions can share the same second while still belonging to different splits.",
-        "No row appears in two splits (see section 1).",
+        "Shared seconds are expected: the split slices a time-sorted frame, so different",
+        "transactions can carry the same timestamp while belonging to different splits.",
+        "The count above is symmetric: rows on this side plus rows on the other side that",
+        "sit on a shared second. It is not row leakage; section 1 is the row-level check.",
         "",
         "## 3. Fraud rate by hour (does the label drift over time?)",
         "",
@@ -109,6 +122,10 @@ def main() -> None:
             f"| {hour} | {int(row['rows']):,} | {int(row['frauds']):,} | {row['fraud_rate']:.3%} |"
         )
     lines += [
+        "",
+        f"Across all {len(per_hour)} hourly buckets: min **{rate_min:.3%}**, "
+        f"median **{rate_median:.3%}**, max **{rate_max:.3%}**; "
+        f"{zero_fraud_buckets} buckets contain no fraud at all.",
         "",
         "Busiest hours (by volume): "
         + ", ".join(f"{int(h)} ({int(r['rows']):,} rows)" for h, r in busiest_hours.iterrows()),
@@ -135,6 +152,11 @@ def main() -> None:
         "(balance after, refund, chargeback reason). Those are the usual real-world leaks.",
         "",
     ]
+
+    assert cross_split == 0, (
+        f"{cross_split} feature rows appear in more than one split — "
+        "time_split or the dedupe key regressed"
+    )
 
     REPORT.parent.mkdir(parents=True, exist_ok=True)
     REPORT.write_text("\n".join(lines), encoding="utf-8")

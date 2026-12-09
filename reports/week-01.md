@@ -10,21 +10,22 @@
 
 | Item | Result | How |
 |---|---|---|
-| Dataset | 284,807 rows, 492 frauds (0.172%) | `python scripts/leakage_audit.py` |
+| Dataset | 284,807 rows, 492 frauds (0.173%) | `python scripts/leakage_audit.py` |
 | Exact duplicate rows | 1,081 | same |
 | Duplicates across splits | **0** | `count_cross_split_duplicates` |
-| Baseline PR-AUC (time split) | **0.7082**, 95% CI [0.5676, 0.8452] | `python scripts/run_baseline.py` |
+| Baseline PR-AUC (time split) | **0.7082**, 95% CI [0.5668, 0.8502] | `python scripts/run_baseline.py` |
 | Baseline recall @ 1% FPR | **0.8077** | same |
 | Random-split recall @ 1% FPR | 0.9367 (+12.9 pts) | same |
-| Cost-optimal threshold (1:20) | 0.95, expected cost 293 | same |
+| Cost-optimal threshold (1:20) | 0.9998; total cost 274; recall 0.7500 at FPR 0.0328% | same |
 
 ## 2. What was worse than expected
 
 - **Only 52 frauds in the test window.** The PR-AUC confidence interval is 0.28 wide.
   Any "improvement" smaller than ~0.05 in PR-AUC is inside the noise until week 4 adds volume.
-- **The 1:20 cost ratio pushes the threshold to 0.95.** That is a calibration symptom, not a
-  modelling win: the baseline's probabilities are poorly scaled. Week 3 must fix calibration
-  before the threshold means anything.
+- **The optimum threshold is 0.9998, not the 0.95 first reported.** 0.95 was the edge of a
+  fixed 0.05-step grid, so the search never contained the minimum. That is a calibration
+  symptom (probabilities are badly scaled) and a review finding, both fixed. Week 3 must
+  calibrate before the threshold means anything.
 - **Recall@1%FPR is the fragile metric.** A random split moves it 12.9 points while PR-AUC
   moves 1.6. Reporting only PR-AUC would have hidden the split mistake.
 

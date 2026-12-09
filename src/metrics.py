@@ -9,7 +9,7 @@ and the money the chosen threshold loses.
 from collections.abc import Callable
 
 import numpy as np
-from sklearn.metrics import average_precision_score, roc_curve
+from sklearn.metrics import average_precision_score
 
 Metric = Callable[[np.ndarray, np.ndarray], float]
 
@@ -28,11 +28,70 @@ def pr_auc(y_true: np.ndarray, scores: np.ndarray) -> float:
 
 
 def recall_at_fpr(y_true: np.ndarray, scores: np.ndarray, max_fpr: float = 0.01) -> float:
-    """Recall achievable while flagging at most `max_fpr` of legitimate transactions."""
+    """Recall achievable while flagging at most `max_fpr` of legitimate transactions.
+
+    Computed from all distinct thresholds directly. `sklearn.roc_curve` drops
+    "suboptimal" vertices by default, which can silently remove the only vertex that
+    fits the budget on small evaluation windows.
+    """
     labels = _as_both_classes(y_true)
-    false_positive_rate, true_positive_rate, _ = roc_curve(labels, np.asarray(scores))
-    within_budget = false_positive_rate <= max_fpr
-    return float(np.max(true_positive_rate[within_budget])) if within_budget.any() else 0.0
+    predictions = np.asarray(scores)
+    if not 0 <= max_fpr <= 1:
+        raise ValueError("max_fpr must be in [0, 1]")
+
+    order = np.argsort(-predictions, kind="mergesort")
+    ranked = labels[order]
+    positives = int(labels.sum())
+    negatives = labels.size - positives
+
+    true_positives = np.cumsum(ranked == 1)
+    false_positives = np.cumsum(ranked == 0)
+    # A threshold admits whole tie groups, not individual rows: keep the last row of
+    # each distinct score so every candidate is a threshold a caller could set.
+    group_ends = np.r_[np.where(np.diff(predictions[order]) != 0)[0], predictions.size - 1]
+
+    true_positives = true_positives[group_ends]
+    false_positives = false_positives[group_ends]
+    within_budget = false_positives <= max_fpr * negatives
+    if not within_budget.any():
+        return 0.0
+    return float(true_positives[within_budget].max() / positives)
+
+
+def optimal_threshold(
+    y_true: np.ndarray,
+    scores: np.ndarray,
+    cost_fp: float = 1.0,
+    cost_fn: float = 20.0,
+) -> tuple[float, float]:
+    """Threshold minimising `fp * cost_fp + fn * cost_fn` over every distinct score.
+
+    Also considers "allow everything" (a threshold just above the highest score), which
+    is optimal when false-positive cost dominates. Returns (threshold, total cost).
+    """
+    labels = _as_both_classes(y_true)
+    predictions = np.asarray(scores)
+
+    order = np.argsort(-predictions, kind="mergesort")
+    ranked = labels[order]
+    sorted_scores = predictions[order]
+
+    true_positives = np.cumsum(ranked == 1)
+    false_positives = np.cumsum(ranked == 0)
+    group_ends = np.r_[np.where(np.diff(sorted_scores) != 0)[0], sorted_scores.size - 1]
+
+    thresholds = sorted_scores[group_ends]
+    fp = false_positives[group_ends]
+    tp = true_positives[group_ends]
+    fn = labels.sum() - tp
+    costs = fp * cost_fp + fn * cost_fn
+
+    allow_all_cost = float(labels.sum() * cost_fn)
+    if allow_all_cost < costs.min():
+        return float(np.nextafter(sorted_scores[0], np.inf)), allow_all_cost
+
+    best = int(np.argmin(costs))
+    return float(thresholds[best]), float(costs[best])
 
 
 def bootstrap_ci(
