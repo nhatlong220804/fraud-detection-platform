@@ -39,6 +39,20 @@ Docs: [model card](docs/model_card.md), [data card](docs/data_card.md),
 [runbook](docs/runbook.md), [design](docs/design/001-scoring-service.md),
 [ADRs](docs/adr), [changelog](CHANGELOG.md).
 
+## Images and deploy
+
+Tagging runs `.github/workflows/release.yml`: tests, then builds and pushes
+`ghcr.io/nhatlong220804/fraud-detection-platform:v0.1.0`. Verified on the v0.1.0 tag.
+
+For a public URL, Render reads `render.yaml` from this repo:
+
+1. Render dashboard → New → Blueprint → pick this repo.
+2. It builds the same Dockerfile and health-checks `/health`.
+
+The free plan gives 512 MB, which is tight for XGBoost with two workers; if it restarts under
+load, drop to one worker or move to the starter plan. The image is not deployed by CI because
+that needs an account token this repo does not have.
+
 ## Layout
 
 ```

@@ -1,0 +1,11 @@
+services:
+  - type: web
+    name: fraud-scoring
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /health
+    plan: free
+    autoDeploy: true
+    envVars:
+      - key: MODEL_DIR
+        value: /app/models
