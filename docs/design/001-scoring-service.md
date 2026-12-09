@@ -256,6 +256,7 @@ comparison 52 positives can support.
 
 | Spec said | Reality was | Change made | ADR |
 |---|---|---|---|
+| Three bands: allow, review, block | The capacity-based bound equalled the block threshold, so the review band has zero width | Ship allow/block; the band stays configurable | ADR 004 |
 | "The baseline is poorly calibrated, so the threshold sits near 1.0" | True for the M1 ULB logistic (0.9998), false for the current XGBoost (0.0366, ECE 0.0032) | Claim corrected; raw scores ship without a calibrator; calibration measured and kept as a fallback | ADR 003 |
 | Platt or isotonic would be needed before a threshold means anything | Platt moves ECE by 0.0004; isotonic costs 1.4 PR-AUC points by introducing ties | Neither is applied in v1; ECE becomes a monitored metric instead | ADR 003 |
 | The decision threshold is found by scanning a 0.05-0.95 grid | 0.95 was the grid's last point; the true minimum was outside it | `optimal_threshold` searches every distinct score and also considers "allow everything" | ADR 003 |

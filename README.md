@@ -22,19 +22,22 @@ Quality bar: `projects/SPEC_TRACK.md`.
 
 ## Quickstart
 
-With `make` (Linux/macOS/CI):
+```bash
+python scripts/download_data.py --source ieee     # ~120 MB zip, needs a Kaggle token
+python scripts/train_artifact.py                  # writes models/model.json
+uvicorn src.api.main:app --port 8000
+curl -s localhost:8000/health
+```
+
+Docker:
 
 ```bash
-make setup && make lint && make test
+docker compose up --build
 ```
 
-On Windows without `make`:
-
-```powershell
-.\task.ps1 setup
-.\task.ps1 lint
-.\task.ps1 test
-```
+Docs: [model card](docs/model_card.md), [data card](docs/data_card.md),
+[runbook](docs/runbook.md), [design](docs/design/001-scoring-service.md),
+[ADRs](docs/adr), [changelog](CHANGELOG.md).
 
 ## Layout
 
