@@ -6,7 +6,7 @@
 | Type | XGBoost binary classifier, 250 trees, depth 6, histogram method |
 | Artefact | `models/model.json` (1.3 MB), `models/artifact.json` |
 | Trained | 2026-12-09, 413,378 rows, 3.5% fraud |
-| Threshold | 0.0420 from the validation window, cost ratio 1:20 |
+| Threshold | 0.2779 (2% of validation traffic blocked); review band starts at 0.1211 |
 
 ## Intended use
 
@@ -41,8 +41,9 @@ feature breadth, not the model family (`reports/m2-model-comparison.md`).
 
 ## Limitations
 
-- The threshold is a cost assumption, not a fact. At 5:1 the optimal threshold is 0.18; at
-  100:1 it moves much lower. Any deployment has to set this from real loss data.
+- The cost-optimal threshold blocks 13.3% of test traffic, which is not deployable. The
+  shipped threshold is a capacity policy instead; the cost curve is kept in `policy` inside
+  the artefact so the assumption stays visible.
 - The review band collapsed: the capacity-based bound equals the block threshold, so the
   service only returns allow or block. See ADR 004.
 - Identity features are missing for 75% of rows, so the model is weaker on those rows.

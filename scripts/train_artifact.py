@@ -26,6 +26,10 @@ DATA = ROOT / "data" / "raw"
 MODELS = ROOT / "models"
 WINDOWS = (3600, 86_400)
 COST_FP, COST_FN = 1.0, 20.0
+# The cost-optimal threshold blocks 13% of traffic, which no bank can staff or
+# absorb. Ship a capacity-constrained threshold instead and report the recall it costs.
+BLOCK_CAPACITY = 0.02
+REVIEW_CAPACITY = 0.04
 
 
 def main() -> None:
@@ -64,7 +68,11 @@ def main() -> None:
 
     valid_labels = valid["isFraud"].to_numpy()
     valid_scores = model.predict_proba(valid_x)[:, 1]
-    threshold, _ = optimal_threshold(valid_labels, valid_scores, COST_FP, COST_FN)
+    cost_threshold, cost_value = optimal_threshold(
+        valid_labels, valid_scores, COST_FP, COST_FN
+    )
+    threshold = float(np.quantile(valid_scores, 1 - BLOCK_CAPACITY))
+    review_threshold = min(threshold, float(np.quantile(valid_scores, 1 - REVIEW_CAPACITY)))
 
     test_labels = test["isFraud"].to_numpy()
     test_scores = model.predict_proba(test_x)[:, 1]
@@ -76,13 +84,16 @@ def main() -> None:
 
     artifact = {
         "model_version": "xgb-ieee-0.1.0",
-        "threshold_version": "cost-1-20-v1",
+        "threshold_version": "capacity-2pct-v2",
         "threshold": threshold,
-        # Review capacity is the constraint, not a fraction of the block threshold.
-        # Half the block threshold sent almost everything to review in the M4 load test.
-        "review_threshold": min(
-            threshold, float(np.quantile(valid_scores, 0.98))
-        ),
+        "review_threshold": review_threshold,
+        "policy": {
+            "mode": "capacity",
+            "block_capacity": BLOCK_CAPACITY,
+            "review_capacity": REVIEW_CAPACITY,
+            "cost_threshold": cost_threshold,
+            "cost_at_cost_threshold": cost_value,
+        },
         "feature_columns": list(train_x.columns),
         "numeric": numeric,
         "categorical": categorical,
