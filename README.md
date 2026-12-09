@@ -58,12 +58,23 @@ row counts land in `data/manifest.json`. Raw CSVs are never committed.
 
 ## Metrics
 
-Measured on a **time-based** test window (last 15%), baseline logistic model.
-Reproduce with `python scripts/run_baseline.py`. Full report:
-[`reports/metrics.md`](reports/metrics.md).
+**Current model (IEEE-CIS, time split, last 15%).** Reproduce:
+`python scripts/run_week2.py` → [`reports/week2_model.md`](reports/week2_model.md).
 
-> These numbers are from the **ULB credit card** file, the week-1 baseline. IEEE-CIS is now
-> the primary dataset; its model metrics are measured in week 2 and will replace this table.
+| Model | PR-AUC | 95% CI | Recall @ 1% FPR |
+|---|---|---|---|
+| XGBoost, no reweighting | **0.5148** | [0.4956, 0.5306] | **0.4252** |
+| XGBoost, scale_pos_weight | 0.4904 | [0.4705, 0.5082] | 0.4084 |
+| XGBoost, 1:5 undersample | 0.4808 | [0.4621, 0.4989] | 0.4032 |
+| Logistic, full features | 0.1674 | [0.1577, 0.1757] | 0.0000 |
+| Logistic, amount + hour only | 0.0466 | [0.0438, 0.0504] | 0.0279 |
+
+The threshold is still ~1.0, which means the probabilities are not calibrated yet. Week 3
+fixes that before any cost decision is taken.
+
+## Baseline numbers (ULB credit card, week 1)
+
+Kept for the split comparison only. Full report: [`reports/metrics.md`](reports/metrics.md).
 
 | Metric | Result | Notes |
 |---|---|---|
@@ -71,7 +82,7 @@ Reproduce with `python scripts/run_baseline.py`. Full report:
 | Recall @ 1% FPR | 0.8077 | 52 frauds in the test window |
 | Cost-optimal threshold (1:20) | 0.9998 | total cost 274; recall 0.75 at FPR 0.033% |
 | Random-split recall @ 1% FPR | 0.9367 | +12.9 pts optimism — not quoted alone |
-| Rows / frauds | 284,807 / 492 | ULB credit card, SHA-256 verified |
+| Rows / frauds | 284,807 / 492 | SHA-256 verified |
 
 ## Entity leakage (IEEE-CIS)
 
