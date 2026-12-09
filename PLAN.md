@@ -349,3 +349,49 @@ Quy tắc: interface và failure mode phải có **trước** khi viết API. N�
 - Calibration ảnh hưởng gì?
 - Redis chết thì sao?
 - Drift/retrain thế nào?
+
+---
+
+## 13. Human check trước khi push (bắt buộc)
+
+Mục tiêu: người đọc phải nghĩ "đứa này làm thật", không phải "con AI viết hộ".
+Không phải làm văn xấu đi, mà bỏ dấu hiệu của văn bản sinh hàng loạt.
+
+### 13.1 Dấu hiệu bị nhận ra ngay
+
+| Dấu hiệu | Ví dụ xấu | Thay bằng |
+|---|---|---|
+| Mọi bullet cùng độ dài, cùng cấu trúc | 8 bullet đều 12 chữ, đều động từ + danh từ | câu dài ngắn lộn xộn, có câu cụt |
+| Bold khắp nơi | **quan trọng**, **hiệu quả**, **mạnh mẽ** | chỉ bold con số hoặc kết luận |
+| Tính từ rỗng | comprehensive, robust, seamless, powerful, cutting-edge | bỏ hẳn, hoặc thay bằng số |
+| Mở bài kiểu blog | "In today's fast-paced world of AI..." | "Tôi cần chấm điểm giao dịch trong 100ms." |
+| Liệt kê 3 gạch mọi nơi | mọi mục đều đúng 3 ý | 1 ý, hoặc 5 ý, hoặc một đoạn văn |
+| Không có gì dở | toàn thành công, không có lỗi | ghi 1-2 chỗ sai đã sửa, kèm số |
+| Em dash dày | — xuất hiện 4 lần/đoạn | dùng dấu phẩy, chấm, ngoặc |
+| Kết bài tổng kết | "In conclusion, this project demonstrates..." | cắt luôn |
+
+### 13.2 Thứ khiến bài đọc là thật
+
+- **Số lẻ, có nguồn**: "0,7082" tốt hơn "khoảng 0,7". Kèm file sinh ra nó.
+- **Chi tiết chỉ người làm mới biết**: tên lỗi, version, "lần đầu tôi để grid 0.05 nên
+  threshold ra 0.95 và sai 19 cost".
+- **Chỗ chưa chắc**: "tôi chưa kiểm được entity split vì dataset thiếu id".
+- **Việc đã bỏ**: "tôi định làm X, cắt vì không map được JD nào".
+- **Giọng ngôi thứ nhất**, không phải "we" giả tạo khi làm một mình.
+
+### 13.3 Checklist 60 giây trước `git push`
+
+- [ ] Đọc to đoạn mở đầu README. Nếu nghe như giới thiệu sản phẩm → viết lại.
+- [ ] Đếm số bullet trong mỗi mục. Nếu mục nào cũng đúng 3 → phá vỡ ít nhất một mục.
+- [ ] Tìm 5 từ rỗng (comprehensive, robust, seamless, leverage, powerful) → xoá.
+- [ ] Kiểm mỗi con số: có file trong `reports/` sinh ra nó không? Không → xoá số.
+- [ ] Có ít nhất 1 câu thừa nhận giới hạn trong README không?
+- [ ] Commit message: chữ thường, ngắn, không emoji, không "🚀", không "comprehensive".
+- [ ] Chạy `python scripts/human_check.py` và đọc cảnh báo.
+
+### 13.4 Commit message
+
+Tốt: `fix threshold grid, it stopped at 0.95`
+Xấu: `feat: comprehensive implementation of robust fraud detection pipeline ✨`
+
+Không cần thì thời quá khứ trang trọng. Viết như ghi chú cho chính mình 6 tháng sau.
