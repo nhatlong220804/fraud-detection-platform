@@ -46,11 +46,24 @@ reports/        # measured results (metrics, ablations, load tests)
 .github/        # CI
 ```
 
+## Datasets
+
+| Dataset | Size | Fraud rate | Use |
+|---|---|---|---|
+| **IEEE-CIS** (`train_transaction` + `train_identity`) | 590,540 transactions, 183 days | 3.50% | primary — has card, address, email and device entities |
+| ULB credit card | 284,807 transactions, 48 hours | 0.173% | week-1 baseline, kept for the leakage comparison |
+
+Both are fetched by `python scripts/download_data.py --source ieee|creditcard`; hashes and
+row counts land in `data/manifest.json`. Raw CSVs are never committed.
+
 ## Metrics
 
 Measured on a **time-based** test window (last 15%), baseline logistic model.
 Reproduce with `python scripts/run_baseline.py`. Full report:
 [`reports/metrics.md`](reports/metrics.md).
+
+> These numbers are from the **ULB credit card** file, the week-1 baseline. IEEE-CIS is now
+> the primary dataset; its model metrics are measured in week 2 and will replace this table.
 
 | Metric | Result | Notes |
 |---|---|---|
@@ -59,6 +72,19 @@ Reproduce with `python scripts/run_baseline.py`. Full report:
 | Cost-optimal threshold (1:20) | 0.9998 | total cost 274; recall 0.75 at FPR 0.033% |
 | Random-split recall @ 1% FPR | 0.9367 | +12.9 pts optimism — not quoted alone |
 | Rows / frauds | 284,807 / 492 | ULB credit card, SHA-256 verified |
+
+## Entity leakage (IEEE-CIS)
+
+`python scripts/entity_leak.py` → [`reports/entity_leak.md`](reports/entity_leak.md)
+
+| Split | Behaviour only (PR-AUC) | Behaviour + card one-hot |
+|---|---|---|
+| Time | 0.0466 | 0.0718 |
+| Random | 0.0454 | **0.1080** |
+
+Reading: with entity ids available, a random split adds **+3.6 points** of PR-AUC that a time
+split does not (+0.0 for behaviour-only features). That is memorisation of the card, not fraud
+prediction — so entity ids stay out of the feature allowlist.
 
 ## Plan
 
