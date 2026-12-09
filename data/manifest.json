@@ -1,0 +1,13 @@
+{
+  "creditcard": {
+    "files": [
+      {
+        "name": "creditcard.csv",
+        "bytes": 150828752,
+        "rows": 284807,
+        "sha256": "76274b691b16a6c49d3f159c883398e03ccd6d1ee12d9d8ee38f4b4b98551a89"
+      }
+    ],
+    "note": "ULB credit card fraud, 284,807 rows, 492 frauds"
+  }
+}
