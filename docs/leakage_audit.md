@@ -1,4 +1,4 @@
-# Leakage audit — P1 fraud baseline (week 1)
+# Leakage audit — P1 fraud baseline (M1)
 
 Measured output: [`reports/leakage_audit.md`](../reports/leakage_audit.md).
 This file is the interpretation: what the numbers mean and what would break in a real bank.
@@ -62,7 +62,7 @@ hours by volume sit at 0.68%–1.33%.
 
 Reading: time-of-day carries real signal about fraud composition. That makes random splits
 worse than they look and makes `Time` a feature you must **not** feed raw: the model would
-learn "position in this dataset" rather than a behaviour that survives next week.
+learn "position in this dataset" rather than a behaviour that survives the next window.
 
 ### 2.4 Feature availability
 
@@ -74,14 +74,14 @@ learn "position in this dataset" rather than a behaviour that survives next week
 | Class | **no** | chargeback label, arrives days later |
 
 Reading: the label delay is the hardest production constraint. Any monitoring built on
-`Class` has to lag, and week 4's drift check must separate "input drift" (visible now)
+`Class` has to lag, and M4's drift check must separate "input drift" (visible now)
 from "performance drift" (visible only after labels land).
 
 ---
 
 ## 3. What this dataset cannot test
 
-The absence of these fields is the biggest limitation of week 1:
+The absence of these fields is the biggest limitation of M1:
 
 - **No card or merchant id** → entity-level leakage (same card in train and test) cannot be measured. This is the classic fraud leak, and the reason a real split is by *entity and time*, not time alone.
 - **No merchant risk score, device, email domain, billing address** → the fields most likely to be computed *after* the fact are simply not here.
@@ -90,7 +90,7 @@ The absence of these fields is the biggest limitation of week 1:
 Consequence: this audit shows the **row-level checks pass on this file** (no row appears in
 two splits, no future-only field is used), and it demonstrates the metric behaviour. It
 cannot certify the same pipeline is leak-free on a real bank feed, because the entity and
-post-transaction fields needed for that test are absent. Week 2 must add an entity check
+post-transaction fields needed for that test are absent. M2 must add an entity check
 when a dataset with ids is available (IEEE-CIS or PaySim).
 
 ---
@@ -106,7 +106,7 @@ when a dataset with ids is available (IEEE-CIS or PaySim).
 
 ---
 
-## 5. Open questions for week 2
+## 5. Open questions for M2
 
 1. Does an entity-aware split (card/merchant) change PR-AUC more than the time split did? Needs a dataset with ids.
 2. Does dedupe by `(Time, Amount, V1–V28)` change the baseline at all? Cheap to test.

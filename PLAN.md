@@ -1,7 +1,6 @@
 # P1 — Fraud Detection & Risk Scoring Platform
 
 **Repo:** `fraud-detection-platform`  
-**Thời lượng:** 5 tuần  
 **Vai trò:** AI/ML Engineer (solo, production-style)
 
 ---
@@ -116,9 +115,9 @@ Client / simulator
 
 ---
 
-## 5. 5-week execution
+## 5. Execution
 
-### Week 1 — Data, leakage, baseline, metric harness
+### M1 — Data, leakage, baseline, metric harness
 **Tasks**
 - Viết **draft** `docs/design/001-scoring-service.md`: interface `/score`, data contract, failure modes, threshold policy, cách đo. Không code API trước khi mục 5.2 (interface) và 5.4 (failure modes) xong.
 - Tải sample IEEE-CIS; tạo `01_eda.ipynb`.
@@ -134,7 +133,7 @@ Client / simulator
 - Leakage audit có kết luận cụ thể.
 - Design doc draft qua checklist `projects/SPEC_TRACK.md` mục 6 (10 câu).
 
-### Week 2 — Features, imbalance, models
+### M2 — Features, imbalance, models
 **Tasks**
 - Features: velocity 1h/24h, amount deviation, merchant risk, recency, hour/day.
 - Pipeline: fit trên train, transform valid/test; no leakage.
@@ -147,7 +146,7 @@ Client / simulator
 - Model tốt hơn baseline; có confusion matrix.
 - Feature importance/SHAP sơ bộ.
 
-### Week 3 — Calibration, cost threshold, explainability
+### M3 — Calibration, cost threshold, explainability
 **Tasks**
 - Calibration: reliability diagram, Brier, Platt vs Isotonic.
 - Cost matrix FN/FP; expected cost curve; chọn threshold; sensitivity.
@@ -160,7 +159,7 @@ Client / simulator
 - Threshold có lý do kinh doanh.
 - Slice report + SHAP top 10.
 
-### Week 4 — Robustness, real-time, load, chaos
+### M4 — Robustness, real-time, load, chaos
 **Tasks**
 - Real-time features: Redis; online/offline parity test.
 - Streaming: Kafka/Event Hubs + PaySim; watermark/late data.
@@ -174,7 +173,7 @@ Client / simulator
 - Chaos report: fallback hoạt động, không 5xx.
 - Drift report.
 
-### Week 5 — API, Docker, MLflow, docs, release
+### M5 — API, Docker, MLflow, docs, release
 **Tasks**
 - Đối chiếu design doc với thực tế: điền mục **"Spec vs reality"** (spec nói gì / thực tế ra sao / sửa gì / ADR nào).
 - Viết 3 ADR: time split vs random, imbalance strategy, calibration + cost threshold.
@@ -296,7 +295,7 @@ fraud-detection-platform/
 | Threshold 0.5 | Cost matrix + sensitivity |
 | API chết | Chaos + fallback |
 | Không tái lập | Seed, version data, MLflow |
-| Scope creep | Timebox 5 tuần; bỏ L4 nếu trễ |
+| Scope creep | Timebox theo mốc; bỏ L4 nếu trễ |
 
 ---
 
@@ -318,14 +317,14 @@ Chi tiết + checklist: `projects/SPEC_TRACK.md`. Ở P1, spec track gồm:
 
 | Artifact | Đường dẫn | Viết khi | Xong khi |
 |---|---|---|---|
-| Design doc | `docs/design/001-scoring-service.md` | Week 1 (draft) | có interface, data contract, failure modes, threshold policy |
-| Spec vs reality | cùng file, mục 10 | Week 5 | mỗi dòng có "spec said / reality / change made / ADR" |
-| ADR 001 | `docs/adr/001-time-split.md` | Week 1 | có phương án bị loại + con số |
-| ADR 002 | `docs/adr/002-imbalance.md` | Week 2 | có bảng ablation làm bằng chứng |
-| ADR 003 | `docs/adr/003-calibration-threshold.md` | Week 3 | có cost curve + ngưỡng + sensitivity |
-| Model card | `docs/model_card.md` | Week 5 | metric, slice, giới hạn, cách dùng |
-| Data card | `docs/data_card.md` | Week 5 | nguồn, split, leakage đã kiểm |
-| Runbook | `docs/runbook.md` | Week 4-5 | rollback, fallback, alert |
+| Design doc | `docs/design/001-scoring-service.md` | M1 (draft) | có interface, data contract, failure modes, threshold policy |
+| Spec vs reality | cùng file, mục 10 | M5 | mỗi dòng có "spec said / reality / change made / ADR" |
+| ADR 001 | `docs/adr/001-time-split.md` | M1 | có phương án bị loại + con số |
+| ADR 002 | `docs/adr/002-imbalance.md` | M2 | có bảng ablation làm bằng chứng |
+| ADR 003 | `docs/adr/003-calibration-threshold.md` | M3 | có cost curve + ngưỡng + sensitivity |
+| Model card | `docs/model_card.md` | M5 | metric, slice, giới hạn, cách dùng |
+| Data card | `docs/data_card.md` | M5 | nguồn, split, leakage đã kiểm |
+| Runbook | `docs/runbook.md` | M4-5 | rollback, fallback, alert |
 
 Quy tắc: interface và failure mode phải có **trước** khi viết API. Nếu viết sau, nó là lời biện hộ.
 

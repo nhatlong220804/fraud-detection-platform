@@ -45,5 +45,5 @@ Trained on the train split only; scored on the validation and test windows.
 ## What this does not prove
 
 - One window, one dataset. No seasonality, no merchant/card entities.
-- The cost numbers are assumptions, not bank figures; week 3 sweeps them.
-- A linear model on PCA components can miss interaction effects; week 2 adds trees.
+- The cost numbers are assumptions, not bank figures; M3 sweeps them.
+- A linear model on PCA components can miss interaction effects; M2 adds trees.

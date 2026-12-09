@@ -1,4 +1,4 @@
-# Week 2 report — model, features, imbalance
+# M2 report — model, features, imbalance
 
 **Date:** 2026-12-09
 **Dataset:** IEEE-CIS, 590,540 rows, 3.50% fraud, 183 days
@@ -39,7 +39,7 @@ encoded from the training vocabulary only.
 
 Recorded in `docs/adr/002-imbalance-and-model.md`.
 
-## 4. Next week
+## 4. Next milestone
 
 1. Calibration: reliability diagram, Brier, Platt vs isotonic. The threshold is still ~1.0,
    which means the probabilities are not usable as probabilities.

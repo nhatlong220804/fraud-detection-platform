@@ -37,7 +37,7 @@ and reported **only** as the optimism measurement.
 
 - Positive: the headline metric is defensible; the gap itself becomes a portfolio finding.
 - Negative: 52 frauds in test gives a PR-AUC interval 0.28 wide, so small improvements are
-  not distinguishable until week 4 adds volume.
+  not distinguishable until M4 adds volume.
 - Harder later: any feature using `Time` must be rebuilt as a cyclical feature, because the
   raw column encodes dataset position.
 

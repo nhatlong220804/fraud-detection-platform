@@ -4,7 +4,7 @@
 |---|---|
 | Author | Nguyen Hong Nhat Long |
 | Date | 2026-12-09 |
-| Status | draft (week 1) |
+| Status | draft (M1) |
 | Project | P1 — Fraud Detection & Risk Scoring |
 | Related ADRs | [001-time-split](../adr/001-time-split.md) (written), 002-imbalance, 003-calibration-threshold |
 | Measured results | `reports/metrics.md`, `reports/leakage_audit.md` |
@@ -13,13 +13,13 @@
 
 ## 1. Problem and why now
 
-Card-not-present fraud is rare (0.172% in the dataset measured this week) and expensive
+Card-not-present fraud is rare (0.172% in the dataset measured in M1) and expensive
 when missed. A model that reports a probability is not a product: the business needs a
 **decision** (allow / review / block), a **reason**, and a cost it can defend.
 
 This design exists before the API code because the interface and the failure behaviour are
-the parts that are expensive to change later. Week 1 measured the baseline and the split
-discipline; weeks 2–5 fill in the model behind this contract.
+the parts that are expensive to change later. M1 measured the baseline and the split
+discipline; M2–M5 fill in the model behind this contract.
 
 ---
 
@@ -39,11 +39,11 @@ discipline; weeks 2–5 fill in the model behind this contract.
 
 | Constraint | Value | Source |
 |---|---|---|
-| Time box | 5 weeks, solo, ~5 h/day | `PLAN.md` |
+| Scope | 5 milestones, solo, ~5 h/day | `PLAN.md` |
 | Hardware | CPU only, no GPU | local machine |
-| Dataset | 284,807 rows, 492 frauds | measured week 1 |
+| Dataset | 284,807 rows, 492 frauds | measured M1 |
 | Latency target | p95 ≤ 100 ms, p99 ≤ 250 ms @ 200 RPS | design target |
-| Cost ratio (FP : FN) | 1 : 20 (scenario) | assumption, swept in week 3 |
+| Cost ratio (FP : FN) | 1 : 20 (scenario) | assumption, swept in M3 |
 | Model artefact size | ≤ 50 MB (no GPU runtime) | deployment constraint |
 | Data retention | request features not persisted beyond logs | privacy default |
 
@@ -56,7 +56,7 @@ discipline; weeks 2–5 fill in the model behind this contract.
 | A. Batch scoring only | nightly job scores the day's transactions | Cannot block a transaction in flight. Rejected as the primary path, kept as `/score/batch` for backfill. | Decision latency is per-transaction, not nightly |
 | B. Synchronous API, model only | one HTTP call, returns probability, threshold applied | Simple, testable, fast enough. **Chosen**, with an explicit decision layer rather than a bare threshold. | Baseline scores 42,722 test rows in one pass; latency budget 100 ms is ~1000× a single-row predict |
 | C. Rules first, model as tie-breaker | hand-written rules on amount/velocity, model for the middle band | Rules cap recall and duplicate the model's job. Rejected as primary; a **review band** keeps the useful part. | Baseline recall@1%FPR 0.8077 would be unreachable with fixed rules |
-| D. Streaming consumer (Kafka) | consume events, score, publish decisions | Correct for a bank, but adds infrastructure that hides the modelling work in 5 weeks. Deferred to week 4. | No throughput requirement in this project beyond 200 RPS, which one process meets |
+| D. Streaming consumer (Kafka) | consume events, score, publish decisions | Correct for a bank, but adds infrastructure that hides the modelling work across 5 milestones. Deferred to M4. | No throughput requirement in this project beyond 200 RPS, which one process meets |
 
 **Chosen: B + review band.** Request → validate → features → model → decision → reason codes →
 response, with a batch endpoint for backfill and a streaming simulator only for load tests.
@@ -144,7 +144,7 @@ Response 200: {"status": "ok", "model_loaded": true, "redis": "ok|degraded"}
 |---|---|---|---|---|
 | `amount` | float | yes | `0 < amount <= 100000` (training max 19,656.53; the cap is a rejection bound, not a feature transform) | yes |
 | `currency` | string | yes | ISO-4217; **only `USD` accepted in v1** (`422` otherwise, because the model was trained on one currency) | no — validated and then ignored by design |
-| `hour_of_day` | int | yes | 0-23 in merchant-local time; `hour_of_day = (Time // 3600) % 24` from the transaction clock, never from `Time` raw | not yet (week 2 candidate) |
+| `hour_of_day` | int | yes | 0-23 in merchant-local time; `hour_of_day = (Time // 3600) % 24` from the transaction clock, never from `Time` raw | not yet (M2 candidate) |
 | `features.V1..V28` | float | yes | finite; missing -> 422 | yes |
 | `Class` | - | never accepted | label must not reach the scoring path | no |
 
@@ -165,7 +165,7 @@ never returned.
 
 **Unscored policy (explicit):** if the model cannot answer, the transaction is **allowed**
 and flagged `allow_unscored`; the decision, not an error, is returned. Rationale: blocking
-every transaction during a model outage is a guaranteed false-decline storm. Week 4 revisits
+every transaction during a model outage is a guaranteed false-decline storm. M4 revisits
 this with a amount-tiered rule (large amounts blocked rather than allowed).
 
 ---
@@ -180,7 +180,7 @@ Three bands, not two, because a human review queue is cheaper than a false decli
 | review | t_low ≤ p < t_high | hold for analyst | review cost per case |
 | block | p ≥ t_high | decline | false-decline cost + friction |
 
-Thresholds come from the cost curve computed in week 3, not from 0.5:
+Thresholds come from the cost curve computed in M3, not from 0.5:
 
 ```text
 cost(t) = FP(t) * cost_fp + FN(t) * cost_fn
@@ -188,11 +188,11 @@ t*      = argmin_t cost(t)
 sensitivity: report t* for cost_fn/cost_fp ∈ {5, 10, 20, 50, 100}
 ```
 
-Initial scenario: `cost_fp = 1`, `cost_fn = 20`. On the week-1 test window the cost minimum
+Initial scenario: `cost_fp = 1`, `cost_fn = 20`. On the M1 test window the cost minimum
 sits at **t = 0.9998**, total cost **274** (39 of 52 frauds blocked, 14 legitimate
 transactions blocked, FPR 0.0328%), with recall **0.75** at that point. The threshold is
 extremely high because the baseline's probabilities are badly scaled — this is a calibration
-symptom, not a modelling win. Week 3 must calibrate before the threshold means anything.
+symptom, not a modelling win. M3 must calibrate before the threshold means anything.
 
 An earlier version of this section quoted 0.95, which was the **edge of a fixed 0.05-step
 grid**, not the true minimum. Fixed in review; see §11.
@@ -230,19 +230,19 @@ comparison 52 positives can support.
 
 | Risk | Likelihood | Impact | Mitigation | Early signal |
 |---|---|---|---|---|
-| Baseline is too weak to defend thresholds | medium | high | tree models in week 2, calibration in week 3 | PR-AUC < 0.70 after tuning |
+| Baseline is too weak to defend thresholds | medium | high | tree models in M2, calibration in M3 | PR-AUC < 0.70 after tuning |
 | Calibration shifts the operating point unpredictably | medium | medium | reliability diagram + Brier before/after | Brier worse after calibration |
 | Online/offline feature skew | medium | high | parity test with the same rows through both paths | score mismatch > 1e-6 |
 | Latency budget blown by reason codes | low | medium | precompute SHAP contributions, cap to top-3 | p95 > 100 ms |
-| Small positive count makes CI uninformative | high | medium | report CI; add PaySim for volume in week 4 | CI width > 0.3 |
+| Small positive count makes CI uninformative | high | medium | report CI; add PaySim for volume in M4 | CI width > 0.3 |
 
 ---
 
 ## 10. Open questions
 
-- [ ] Is the review band worth the operational cost, or does it just move the problem? — decide after week 3 cost curve.
-- [ ] Should `hour_of_day` be cyclical (sin/cos) instead of an integer? — test in week 2.
-- [ ] Which calibration method wins here, Platt or isotonic, given 56 positives in validation? — week 3.
+- [ ] Is the review band worth the operational cost, or does it just move the problem? — decide after M3 cost curve.
+- [ ] Should `hour_of_day` be cyclical (sin/cos) instead of an integer? — test in M2.
+- [ ] Which calibration method wins here, Platt or isotonic, given 56 positives in validation? — M3.
 - [ ] Does the batch endpoint need to share the exact decision policy? — yes by default; revisit if batch is used for backfill only.
 
 ---

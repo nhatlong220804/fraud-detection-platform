@@ -11,7 +11,7 @@
 
 IEEE-CIS: 590,540 transactions, 3.50% fraud, 183 days. The time split leaves 88,581 test
 rows with 3,104 frauds. Three ways to handle the 1:27.5 imbalance, plus a feature-breadth
-question, were measured in one run (`reports/week2_model.md`):
+question, were measured in one run (`reports/m2-model-comparison.md`):
 
 | Model | PR-AUC | 95% CI | Recall @ 1% FPR |
 |---|---|---|---|
@@ -34,7 +34,7 @@ question, were measured in one run (`reports/week2_model.md`):
 
 Use **XGBoost with no class reweighting** for the headline model. Keep the logistic
 full-feature model as the interpretable reference. Report all three imbalance strategies in
-`reports/week2_model.md` rather than only the winner.
+`reports/m2-model-comparison.md` rather than only the winner.
 
 The three XGBoost rows are **within noise of each other**: their CIs overlap. The decision is
 therefore "no evidence that reweighting helps", not "reweighting hurts". The simplest option
@@ -44,9 +44,9 @@ wins by default.
 
 - Positive: one fewer knob; the model can be explained in one sentence.
 - Negative: raw probabilities sit near the 3.5% base rate, so the cost-optimal threshold will
-  look strange until calibration lands in week 3.
+  look strange until calibration lands in M3.
 - Negative: if the business cares about recall at a very tight false-positive budget, an
-  unweighted model may lose a little; that is exactly what week 3's cost curve will show.
+  unweighted model may lose a little; that is exactly what M3's cost curve will show.
 
 ## Revisit trigger
 

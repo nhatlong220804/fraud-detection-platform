@@ -51,7 +51,7 @@ reports/        # measured results (metrics, ablations, load tests)
 | Dataset | Size | Fraud rate | Use |
 |---|---|---|---|
 | **IEEE-CIS** (`train_transaction` + `train_identity`) | 590,540 transactions, 183 days | 3.50% | primary — has card, address, email and device entities |
-| ULB credit card | 284,807 transactions, 48 hours | 0.173% | week-1 baseline, kept for the leakage comparison |
+| ULB credit card | 284,807 transactions, 48 hours | 0.173% | M1 baseline, kept for the leakage comparison |
 
 Both are fetched by `python scripts/download_data.py --source ieee|creditcard`; hashes and
 row counts land in `data/manifest.json`. Raw CSVs are never committed.
@@ -59,7 +59,7 @@ row counts land in `data/manifest.json`. Raw CSVs are never committed.
 ## Metrics
 
 **Current model (IEEE-CIS, time split, last 15%).** Reproduce:
-`python scripts/run_week2.py` → [`reports/week2_model.md`](reports/week2_model.md).
+`python scripts/run_m2.py` → [`reports/m2-model-comparison.md`](reports/m2-model-comparison.md).
 
 | Model | PR-AUC | 95% CI | Recall @ 1% FPR |
 |---|---|---|---|
@@ -69,10 +69,10 @@ row counts land in `data/manifest.json`. Raw CSVs are never committed.
 | Logistic, full features | 0.1674 | [0.1577, 0.1757] | 0.0000 |
 | Logistic, amount + hour only | 0.0466 | [0.0438, 0.0504] | 0.0279 |
 
-The threshold is still ~1.0, which means the probabilities are not calibrated yet. Week 3
+The threshold is still ~1.0, which means the probabilities are not calibrated yet. M3
 fixes that before any cost decision is taken.
 
-## Baseline numbers (ULB credit card, week 1)
+## Baseline numbers (ULB credit card, M1)
 
 Kept for the split comparison only. Full report: [`reports/metrics.md`](reports/metrics.md).
 
@@ -99,4 +99,4 @@ prediction — so entity ids stay out of the feature allowlist.
 
 ## Plan
 
-See [`PLAN.md`](./PLAN.md) for the full depth checklist (core, rigor, production, research) and the week-by-week execution.
+See [`PLAN.md`](./PLAN.md) for the full depth checklist (core, rigor, production, research) and the milestone-by-milestone execution.
