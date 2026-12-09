@@ -9,6 +9,14 @@ Real-time transaction scoring with calibrated probabilities, cost-based threshol
 
 Imbalanced fraud detection scored in real time, where the decision (allow / review / block) is driven by expected cost, not raw accuracy.
 
+## Design docs
+
+This project is written **spec-first**. Start from
+[`docs/design/000-template.md`](docs/design/000-template.md) and
+[`docs/adr/000-template.md`](docs/adr/000-template.md); the first real design doc is due in
+week 1, and it gets a "Spec vs reality" section after measurement. Quality bar:
+`projects/SPEC_TRACK.md`.
+
 ## Quickstart
 
 With `make` (Linux/macOS/CI):

@@ -120,6 +120,7 @@ Client / simulator
 
 ### Week 1 — Data, leakage, baseline, metric harness
 **Tasks**
+- Viết **draft** `docs/design/001-scoring-service.md`: interface `/score`, data contract, failure modes, threshold policy, cách đo. Không code API trước khi mục 5.2 (interface) và 5.4 (failure modes) xong.
 - Tải sample IEEE-CIS; tạo `01_eda.ipynb`.
 - EDA: fraud rate, missing, cardinality, time distribution.
 - Leakage audit: entity/time/duplicate; ghi `docs/leakage_audit.md`.
@@ -131,6 +132,7 @@ Client / simulator
 - `make train-baseline` chạy.
 - Report có PR-AUC + CI, recall@1%FPR.
 - Leakage audit có kết luận cụ thể.
+- Design doc draft qua checklist `projects/SPEC_TRACK.md` mục 6 (10 câu).
 
 ### Week 2 — Features, imbalance, models
 **Tasks**
@@ -174,6 +176,8 @@ Client / simulator
 
 ### Week 5 — API, Docker, MLflow, docs, release
 **Tasks**
+- Đối chiếu design doc với thực tế: điền mục **"Spec vs reality"** (spec nói gì / thực tế ra sao / sửa gì / ADR nào).
+- Viết 3 ADR: time split vs random, imbalance strategy, calibration + cost threshold.
 - FastAPI `/score`, `/score/batch`, `/health`; Pydantic; request id.
 - Dockerfile + docker-compose (API + Redis).
 - MLflow tracking/registry cơ bản.
@@ -308,13 +312,34 @@ fraud-detection-platform/
 
 ---
 
-## 11. CV / interview
+## 11. Spec track — lợi thế IS (bắt buộc)
+
+Chi tiết + checklist: `projects/SPEC_TRACK.md`. Ở P1, spec track gồm:
+
+| Artifact | Đường dẫn | Viết khi | Xong khi |
+|---|---|---|---|
+| Design doc | `docs/design/001-scoring-service.md` | Week 1 (draft) | có interface, data contract, failure modes, threshold policy |
+| Spec vs reality | cùng file, mục 10 | Week 5 | mỗi dòng có "spec said / reality / change made / ADR" |
+| ADR 001 | `docs/adr/001-time-split.md` | Week 1 | có phương án bị loại + con số |
+| ADR 002 | `docs/adr/002-imbalance.md` | Week 2 | có bảng ablation làm bằng chứng |
+| ADR 003 | `docs/adr/003-calibration-threshold.md` | Week 3 | có cost curve + ngưỡng + sensitivity |
+| Model card | `docs/model_card.md` | Week 5 | metric, slice, giới hạn, cách dùng |
+| Data card | `docs/data_card.md` | Week 5 | nguồn, split, leakage đã kiểm |
+| Runbook | `docs/runbook.md` | Week 4-5 | rollback, fallback, alert |
+
+Quy tắc: interface và failure mode phải có **trước** khi viết API. Nếu viết sau, nó là lời biện hộ.
+
+---
+
+## 12. CV / interview
 
 ### CV bullets
 - Built fraud detector on 590k transactions (3.5% fraud); time-based split.
 - PR-AUC 0.xx (95% CI), recall 0.xx @1%FPR; 4 imbalance strategies.
 - Calibration + cost threshold; false positive -xx%.
 - FastAPI p95 xx ms @xxx RPS; Redis-down chaos no 5xx.
+- Wrote the design doc and 3 ADRs before implementation; recorded where the design was
+  wrong after measurement (spec vs reality).
 
 ### Câu hỏi
 - Vì sao PR-AUC? Random vs time split?
