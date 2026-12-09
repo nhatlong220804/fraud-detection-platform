@@ -1,8 +1,15 @@
 {
   "model_version": "xgb-ieee-0.1.0",
-  "threshold_version": "cost-1-20-v1",
-  "threshold": 0.04201599210500717,
-  "review_threshold": 0.04201599210500717,
+  "threshold_version": "capacity-2pct-v2",
+  "threshold": 0.2778717279434204,
+  "review_threshold": 0.12107910960912704,
+  "policy": {
+    "mode": "capacity",
+    "block_capacity": 0.02,
+    "review_capacity": 0.04,
+    "cost_threshold": 0.04201599210500717,
+    "cost_at_cost_threshold": 25438.0
+  },
   "feature_columns": [
     "velocity_3600s",
     "velocity_86400s",

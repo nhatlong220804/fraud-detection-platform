@@ -1,47 +1,58 @@
-# ADR 004 — Decision bands
+# ADR 004 — Decision bands and the threshold policy
 
-| Field | Status |
+| Field | Value |
 |---|---|
-| Status | accepted |
-| Date | 2026-12-09 |
-| Related | [docs/design/001-scoring-service.md](../design/001-scoring-service.md) |
+| Status | accepted (supersedes the earlier zero-width band) |
+| Date | 2026-12-10 |
+| Related | [docs/design/001-scoring-service.md](../design/001-scoring-service.md), [reports/m5-decision-policy.md](../../reports/m5-decision-policy.md) |
 
 ## Context
 
-The design doc specifies three bands (allow / review / block). The artefact builder set the
-review bound as `min(block_threshold, 98th percentile of validation scores)`.
+The design doc derives the threshold from a cost curve. Measured on the test window with
+cost_fp = 1 and cost_fn = 20:
 
-Measured result: the 98th percentile is above the block threshold, so `min` returns the block
-threshold and the review band has **zero width**. The service therefore returns allow or
-block only, and 7.1% of a synthetic load-test mix was blocked.
+| Policy | Threshold | Traffic blocked | Frauds caught | Legit blocked |
+|---|---|---|---|---|
+| Cost-optimal (1:20) | 0.0420 | **13.31%** | 2,212 / 3,083 (71.7%) | 4,443 |
+| Capacity 2% (shipped) | 0.2779 | **2.38%** | 1,325 / 3,083 (43.0%) | 785 |
+| Capacity 1% | 0.7886 | 1.06% | 781 (25.3%) | 105 |
+| Capacity 0.5% | 0.9576 | 0.54% | 417 (13.5%) | 26 |
+
+Blocking 13% of card traffic is not something a bank can do, whatever the arithmetic says.
+The cost ratio is an assumption; the capacity is an operational fact.
+
+The earlier artefact set `review_threshold = min(block_threshold, quantile(0.98))`, which
+collapsed the review band to zero width and left the service with allow/block only.
 
 ## Options
 
 | Option | How | Why not chosen |
 |---|---|---|
-| A. Keep allow/block | two decisions, threshold from the cost curve | simplest; matches what the data supports today |
-| B. Fixed-width band below the threshold (e.g. half) | review everything from 0.021 to 0.042 | measured: that band captured 99% of synthetic traffic, which no review queue can absorb |
-| C. Capacity-based band (top N% of validation) | review = scores in `[q(1-N), threshold)` | only meaningful when the block threshold sits above the capacity line; today it does not |
+| A. Cost threshold as shipped | block at 0.042 | 13% block rate is unstaffable and commercially implausible |
+| B. Capacity policy | block the top 2%, review the next 2% | **chosen**: stated assumption instead of an invented cost ratio |
+| C. Capacity policy at 1% | block the top 1% | defensible, but leaves 25% recall; kept as a configurable alternative |
+| D. Three bands sized by analyst throughput | review = `[q(1-c), q(1-b))` | this is option B; the earlier bug was computing the band on the wrong side of the threshold |
 
 ## Decision
 
-Ship **A**: allow below 0.042, block at or above it. The code keeps the band machinery and
-`review_threshold` in the artefact, set equal to the block threshold, so enabling option C
-later is a configuration change rather than a rewrite.
+Ship **capacity 2% block / 2% review**: block above 0.2779, review between 0.1211 and
+0.2779, allow below. The cost curve is still computed and stored in `artifact.policy` so the
+1:20 assumption stays visible rather than disappearing.
+
+Known trade-off, stated rather than hidden: recall at the shipped threshold is 43.0%, down
+from 71.7% at the cost threshold.
 
 ## Consequences
 
-- Positive: no unbounded review queue, and the API has one behaviour to test.
-- Negative: the portfolio loses the "three-band" story the design doc promised. The
-  Spec-vs-reality table records that rather than hiding it.
-- Negative: a block rate of ~7% on some mixes is commercially implausible; the threshold
-  needs real loss data before it can be called a policy.
+- Positive: a block rate a team can actually operate, and a review band that exists.
+- Positive: the disagreement between the two policies is now a report, not a mystery.
+- Negative: recall looks worse than the model can deliver when someone quotes the cost
+  threshold. The model card and README both say which threshold is shipped.
+- Negative: 2% is still a guess until a staffing plan exists.
 
 ## Revisit trigger
 
-Reopen when either is true:
-
-1. Real loss figures replace the 1:20 assumption, moving the block threshold above the 95th
-   percentile of scores.
-2. A review capacity is agreed (analysts per hour), which turns option C into a concrete
-   quantile instead of a guess.
+Reopen when real loss data replaces the 1:20 assumption, or when a review capacity is
+agreed in cases per hour. Either one turns the capacity guess into a measurement. Also
+reopen if the block rate drifts above 3% on live traffic, which means the score distribution
+moved and the quantile no longer means what it did on the validation window.
