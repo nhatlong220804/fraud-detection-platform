@@ -65,3 +65,29 @@ def test_matrix_is_float32_for_memory_on_590k_rows():
     matrix = to_matrix(train, ["TransactionAmt", "C1"], ["ProductCD"], vocabulary)
 
     assert all(dtype == np.float32 for dtype in matrix.dtypes)
+
+def test_design_matrix_ignores_unseen_categories_in_test():
+    from src.design import design_matrix
+
+    train = pd.DataFrame(
+        {
+            "TransactionAmt": [10.0, 20.0, 30.0, 40.0],
+            "ProductCD": ["W", "W", "C", "C"],
+            "isFraud": [0, 0, 1, 1],
+            "TransactionDT": [1, 2, 3, 4],
+        }
+    )
+    test = pd.DataFrame(
+        {
+            "TransactionAmt": [50.0],
+            "ProductCD": ["Z"],
+            "isFraud": [0],
+            "TransactionDT": [5],
+        }
+    )
+
+    train_matrix, test_matrix, numeric, categorical = design_matrix(train, test)
+
+    assert "ProductCD" in categorical
+    assert test_matrix["ProductCD"].iloc[0] == -1
+    assert list(train_matrix.columns) == list(test_matrix.columns)

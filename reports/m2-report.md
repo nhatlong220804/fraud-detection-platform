@@ -41,8 +41,9 @@ Recorded in `docs/adr/002-imbalance-and-model.md`.
 
 ## 4. Next milestone
 
-1. Calibration: reliability diagram, Brier, Platt vs isotonic. The threshold is still ~1.0,
-   which means the probabilities are not usable as probabilities.
+1. Calibration: reliability diagram, Brier, Platt vs isotonic. The cost-optimal threshold is
+   0.0366, close to the 3.5% base rate, so the raw scores may already be usable — measure
+   before adding a calibrator.
 2. Cost curve + sensitivity over cost ratios 5, 10, 20, 50, 100.
 3. Slice error analysis: amount band, product code, email domain, new vs known card.
 4. SHAP: global top features and stability across two time windows.

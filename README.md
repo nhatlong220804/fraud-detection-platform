@@ -97,6 +97,20 @@ Reading: with entity ids available, a random split adds **+3.6 points** of PR-AU
 split does not (+0.0 for behaviour-only features). That is memorisation of the card, not fraud
 prediction — so entity ids stay out of the feature allowlist.
 
+## Calibration and cost (M3)
+
+`python scripts/run_m3.py` → [`reports/m3-calibration.md`](reports/m3-calibration.md)
+
+| Scores | Brier | ECE | Threshold at 1:20 |
+|---|---|---|---|
+| raw | 0.02276 | 0.0032 | 0.0366 |
+| Platt | 0.02279 | 0.0028 | 0.0424 |
+| isotonic | 0.02276 | 0.0027 | 0.0437 |
+
+The raw XGBoost probabilities are already calibrated, so no calibrator ships. Isotonic costs
+1.4 PR-AUC points by creating ties. Cost sensitivity: 5:1 → 0.1798, 10:1 → 0.0845,
+20:1 → 0.0424 (Platt scale). Decision: [ADR 003](docs/adr/003-calibration.md).
+
 ## Plan
 
 See [`PLAN.md`](./PLAN.md) for the full depth checklist (core, rigor, production, research) and the milestone-by-milestone execution.

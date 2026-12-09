@@ -6,7 +6,7 @@
 | Date | 2026-12-09 |
 | Status | draft (M1) |
 | Project | P1 — Fraud Detection & Risk Scoring |
-| Related ADRs | [001-time-split](../adr/001-time-split.md) (written), 002-imbalance, 003-calibration-threshold |
+| Related ADRs | [001-time-split](../adr/001-time-split.md) (written), [002-imbalance](../adr/002-imbalance-and-model.md), [003-calibration](../adr/003-calibration.md) |
 | Measured results | `reports/metrics.md`, `reports/leakage_audit.md` |
 
 ---
@@ -188,11 +188,16 @@ t*      = argmin_t cost(t)
 sensitivity: report t* for cost_fn/cost_fp ∈ {5, 10, 20, 50, 100}
 ```
 
-Initial scenario: `cost_fp = 1`, `cost_fn = 20`. On the M1 test window the cost minimum
-sits at **t = 0.9998**, total cost **274** (39 of 52 frauds blocked, 14 legitimate
-transactions blocked, FPR 0.0328%), with recall **0.75** at that point. The threshold is
-extremely high because the baseline's probabilities are badly scaled — this is a calibration
-symptom, not a modelling win. M3 must calibrate before the threshold means anything.
+Initial scenario: `cost_fp = 1`, `cost_fn = 20`. On the current model (XGBoost on IEEE-CIS,
+M3 test window) the cost minimum sits at **t = 0.0366**, total cost **25,626** over 88,581
+transactions. Sensitivity: 5:1 -> 0.1798, 10:1 -> 0.0845, 20:1 -> 0.0424 on the calibrated
+scale, so the threshold moves a lot with the cost assumption and must be treated as policy,
+not as a property of the model.
+
+Calibration turned out to be a non-issue for this model: raw ECE 0.0032, Brier 0.02276, and
+Platt improves ECE by 0.0004 while isotonic costs 1.4 PR-AUC points through ties. Raw scores
+ship; see ADR 003. The M1 numbers (t = 0.9998 on the ULB logistic baseline) were a property of
+that baseline, not of the problem.
 
 An earlier version of this section quoted 0.95, which was the **edge of a fixed 0.05-step
 grid**, not the true minimum. Fixed in review; see §11.
@@ -251,6 +256,8 @@ comparison 52 positives can support.
 
 | Spec said | Reality was | Change made | ADR |
 |---|---|---|---|
-| The decision threshold is found by scanning a 0.05–0.95 grid; measured optimum was 0.95. | 0.95 was the grid's last point. Over all distinct scores the minimum is 0.9998 (cost 274, not 293). | `optimal_threshold` searches every distinct score and also considers "allow everything". Gate now compares CIs, not point estimates. | ADR 003 |
+| "The baseline is poorly calibrated, so the threshold sits near 1.0" | True for the M1 ULB logistic (0.9998), false for the current XGBoost (0.0366, ECE 0.0032) | Claim corrected; raw scores ship without a calibrator; calibration measured and kept as a fallback | ADR 003 |
+| Platt or isotonic would be needed before a threshold means anything | Platt moves ECE by 0.0004; isotonic costs 1.4 PR-AUC points by introducing ties | Neither is applied in v1; ECE becomes a monitored metric instead | ADR 003 |
+| The decision threshold is found by scanning a 0.05-0.95 grid | 0.95 was the grid's last point; the true minimum was outside it | `optimal_threshold` searches every distinct score and also considers "allow everything" | ADR 003 |
 | Reference to a time-split decision | Time split was assumed correct but not written down | Written as ADR 001 with the measured optimism (+12.9 pts recall@1%FPR) as evidence | ADR 001 |
-| A Redis outage returns 504 `feature_timeout` | The same section also promised a 200 with `degraded=true` | One behaviour chosen: 200 + `degraded=true`; the `degraded` field added to the response schema | — |
+| A Redis outage returns 504 `feature_timeout` | The same section also promised a 200 with `degraded=true` | One behaviour chosen: 200 + `degraded=true`; the `degraded` field added to the response schema | - |

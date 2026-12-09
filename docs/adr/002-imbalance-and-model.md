@@ -43,8 +43,8 @@ wins by default.
 ## Consequences
 
 - Positive: one fewer knob; the model can be explained in one sentence.
-- Negative: raw probabilities sit near the 3.5% base rate, so the cost-optimal threshold will
-  look strange until calibration lands in M3.
+- Negative: none that showed up in M3 — the raw probabilities are already calibrated (ECE
+  0.0032), so the cost-optimal threshold 0.0366 is close to the base rate.
 - Negative: if the business cares about recall at a very tight false-positive budget, an
   unweighted model may lose a little; that is exactly what M3's cost curve will show.
 
